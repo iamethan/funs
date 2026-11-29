@@ -1,6 +1,6 @@
 // 启动、状态机、主循环、画质、存档、调试钩子、无头自测。
 import * as THREE from 'three';
-import { QUALITY, DEFAULT_SETTINGS, STORAGE_KEY, DIFFICULTY, TRACK, CAR, CAMERAS } from './config.js';
+import { QUALITY, DEFAULT_SETTINGS, STORAGE_KEY, DIFFICULTY, TRACK, CAR, CAMERAS, CAR_MODELS } from './config.js';
 import { clamp, damp, formatTime } from './utils.js';
 import { Input } from './input.js';
 import { Track } from './track.js';
@@ -85,6 +85,7 @@ function boot() {
 
   game.settings = { ...DEFAULT_SETTINGS, ...load(STORAGE_KEY + ':settings', {}) };
   if (!QUALITY[game.settings.quality]) game.settings.quality = 'high';
+  if (!CAR_MODELS[game.settings.car]) game.settings.car = 'toy';
   game.best = load(STORAGE_KEY + ':best', {});
   game.q = QUALITY[game.settings.quality];
 
@@ -230,6 +231,12 @@ game.setSetting = (k, v) => {
   if (k === 'quality') applyQuality();
   else if (k === 'camera' && ['grid', 'racing', 'finished'].includes(game.state) && !game.autopilot) { game.cam.mode = v; game.cam.ready = false; }
   else if (k === 'master' || k === 'sfx') game.audio.setVolumes(game.settings);
+  else if (k === 'car') {
+    // 车型：换掉玩家车的模型和尺寸参数，主菜单里立刻能看到
+    game.settings.car = CAR_MODELS[v] ? v : 'sport';
+    game.race.setPlayerModel(game.settings.car);
+    if (game.state === 'menu') game.cam.snap(game.race.player);
+  }
   save(STORAGE_KEY + ':settings', game.settings);
 };
 
@@ -328,6 +335,7 @@ function present(dt) {
     onRoad: p.onRoad, onGrass: idle ? false : p.onGrass, onCurb: idle ? false : p.onCurb,
     boosting: idle ? false : p.boosting,
     wallScrape: idle ? 0 : p.wallScrape,
+    whirr: p.modelKind === 'toy',     // 玩具车：发条般的嗡嗡声，不是引擎
     paused: st === 'paused' || st === 'results',
   };
   g.audio.update(g.audioState);
@@ -393,10 +401,11 @@ function loop(now) {
 function installDebug() {
   const g = game;
   g.debug = {
-    start(diff = 'normal', { autopilot = true, headless = true } = {}) {
+    start(diff = 'normal', { autopilot = true, headless = true, car = null } = {}) {
       g.autopilot = autopilot;
       g.headless = headless;
       g.autotest = true;
+      if (car && CAR_MODELS[car]) { g.settings.car = car; g.race.setPlayerModel(car); }
       startRace(diff);
       return true;
     },
@@ -528,7 +537,7 @@ function physicsTest(done) {
     d.teleport(60, 14, 30, -0.6);
     d.input(FULL);
     run(2);
-    const lim = track.barrierLat - CAR_HALF();
+    const lim = track.barrierLat - p.spec.halfWidth;
     check('撞墙后仍在界内', Math.abs(p.lat) <= lim + 0.05 && p.vF < 30, [p.lat, p.vF]);
     // 7. 手刹漂移 vs 正常过弯
     d.teleport(1010, 0, 26);
@@ -568,21 +577,18 @@ function physicsTest(done) {
     r.errors.push(String((err && err.stack) || err));
   }
   r.pass = r.errors.length === 0 && r.checks.every((c) => c.pass);
+  r.car = race.player.modelKind;
   done(r);
 }
 
-function CAR_HALF() {
-  return 0.98;
-}
-
-function raceTest(done) {
+// 一场完整的自动驾驶比赛（车型由 kind 决定），结果交给 cb
+function runRace(kind, cb) {
   const g = game, d = g.debug, race = g.race, track = g.track;
-  const log = { errors: [], lapTimes: null, ai: [], maxSpeed: 0, bumps: 0, wallHits: 0, posOk: true, nanOk: true, inBounds: true, stuck: [], lights: [] };
-  d.start('normal');
+  const log = { car: kind, errors: [], lapTimes: null, ai: [], maxSpeed: 0, bumps: 0, wallHits: 0, posOk: true, nanOk: true, inBounds: true, stuck: [], lights: [] };
+  d.start('normal', { car: kind });
   const p = race.player;
   let simT = 0;
   const hist = race.cars.map(() => []);
-  const lim = track.barrierLat - 0.9;
   const chunk = () => {
     try {
       for (let i = 0; i < 240 && !p.finished; i++) {
@@ -593,7 +599,8 @@ function raceTest(done) {
         for (let k = 0; k < race.cars.length; k++) {
           const c = race.cars[k];
           if (!isFinite(c.x + c.z + c.yaw + c.vx + c.vz + c.s + c.lat)) log.nanOk = false;
-          if (Math.abs(c.lat) > lim + 0.15) log.inBounds = false;
+          // 越界按各车自己的半宽算
+          if (Math.abs(c.lat) > track.barrierLat - c.spec.halfWidth + 0.15) log.inBounds = false;
           if (p.wallHit > 2) log.wallHits++;
           if (c.bump > 1.5) log.bumps++;
           if (i % 120 === 0) hist[k].push([+simT.toFixed(1), +c.progress.toFixed(1)]);
@@ -640,13 +647,22 @@ function raceTest(done) {
     log.lapsOk = p.lapTimes.length === 3 && p.lapTimes.every((t) => t >= 40 && t <= 95);
     log.allFinished = race.cars.every((c) => c.finished);
     log.pass = log.errors.length === 0 && log.playerFinished && log.lapsOk && log.posOk && log.nanOk && log.inBounds && log.stuck.length === 0 && log.allFinished;
-    done(log);
+    cb(log);
   };
   // 跳过发车灯，直接开跑
   setTimeout(() => {
     d.skipCountdown();
     setTimeout(chunk, 0);
   }, 0);
+}
+
+// 玩具车和跑车各跑一场
+function raceTest(done) {
+  runRace('toy', (toy) => {
+    setTimeout(() => runRace('sport', (sport) => {
+      done({ toy, sport, pass: toy.pass && sport.pass });
+    }), 0);
+  });
 }
 
 function flowTest(done) {
@@ -691,18 +707,29 @@ function flowTest(done) {
     rec(g.state);
     log.menuVisible = !document.getElementById('menu').classList.contains('hidden');
     log.hudHiddenOnMenu = document.getElementById('hud').classList.contains('hidden');
+    // 切到跑车开局跑一段，再回菜单切回玩具车
+    g.setSetting('car', 'sport');
+    log.switchSport = p.modelKind === 'sport' && p.spec === CAR_MODELS.sport && p.model.kind !== 'toy';
     d.start('rookie');
     d.skipCountdown();
     d.simulate(20);
     log.rookieRuns = p.progress > 100;
+    g.toMenu();
+    rec(g.state);
+    g.setSetting('car', 'toy');
+    log.switchToy = p.modelKind === 'toy' && p.spec === CAR_MODELS.toy && p.model.kind === 'toy';
+    g.toMenu();
+    rec(g.state);
+    log.toyRuns = (() => { d.start('rookie'); d.skipCountdown(); d.simulate(20); return p.progress > 100; })();
   } catch (err) {
     log.errors.push(String((err && err.stack) || err));
   }
   const s = log.states;
   log.pass = log.errors.length === 0
     && s[0] === 'menu' && s[1] === 'grid' && s[2] === 'racing' && s[3] === 'finished' && s[4] === 'results' && s[5] === 'results'
-    && s[6] === 'grid' && s[7] === 'racing' && s[8] === 'paused' && s[9] === 'racing' && s[10] === 'menu'
-    && log.lights.join() === '1,2,3,4,5' && log.resultsVisible && log.resultsRows === 6 && log.pausedFrozen && log.resumedMoved && log.menuVisible && log.rookieRuns;
+    && s[6] === 'grid' && s[7] === 'racing' && s[8] === 'paused' && s[9] === 'racing' && s[10] === 'menu' && s[12] === 'menu' && s.length === 13
+    && log.lights.join() === '1,2,3,4,5' && log.resultsVisible && log.resultsRows === 6 && log.pausedFrozen && log.resumedMoved
+    && log.menuVisible && log.rookieRuns && log.switchSport && log.switchToy && log.toyRuns;
   done(log);
 }
 
@@ -805,6 +832,28 @@ function setupShot(name) {
     pose();
     if (name === 'pause') g.pause();
     else g.hud.showOverlay('settings');
+  } else if (name === 'toy' || name === 'toyTop' || name === 'toyFront' || name === 'toyRear' || name === 'toyRace' || name === 'toyHood' || name === 'toyRoof') {
+    // 玩具车特写：按照片的三个角度摆镜头，不显示 HUD
+    d.start('normal', { autopilot: name !== 'toy' && name !== 'toyTop' && name !== 'toyFront' && name !== 'toyRear', headless: false, car: 'toy' });
+    if (name === 'toyRace' || name === 'toyHood' || name === 'toyRoof') {
+      if (name === 'toyHood') g.cam.mode = 'hood';
+      if (name === 'toyRoof') g.cam.mode = 'roof';
+      settle(14);
+      pose();
+    } else {
+      settle(0.3);
+      present(0.016);
+      g.hud.showHud(false);
+      const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), rx = -fz, rz = fx;
+      cam.up.set(0, 1, 0);
+      cam.fov = 42;
+      cam.updateProjectionMatrix();
+      const place = (right, up, fwd) => cam.position.set(p.x + rx * right + fx * fwd, p.y + up, p.z + rz * right + fz * fwd);
+      if (name === 'toy') { place(3.3, 2.9, 0.7); cam.lookAt(p.x, p.y + 0.55, p.z); }                 // 照片 1：右侧上方俯视
+      else if (name === 'toyTop') { place(0.01, 4.8, 0); cam.up.set(fx, 0, fz); cam.lookAt(p.x, p.y + 0.3, p.z); }   // 正上方，车头朝上
+      else if (name === 'toyFront') { place(0.4, 1.35, 3.9); cam.lookAt(p.x, p.y + 0.6, p.z); }      // 照片 3：车头
+      else if (name === 'toyRear') { place(0, 1.7, -3.7); cam.lookAt(p.x, p.y + 0.6, p.z); }         // 照片 2：车尾
+    }
   } else {
     pose();
   }

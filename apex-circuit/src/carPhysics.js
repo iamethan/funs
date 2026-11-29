@@ -1,7 +1,7 @@
 // 车辆：世界坐标下的街机物理。纵向由动力 / 制动 / 阻力驱动；侧向靠“抓地衰减”：
 // 转向改变车头朝向，而速度向量留在世界里，于是出现侧向分量，再由轮胎抓地把它吃掉。
 // 手刹降低衰减率，车尾就滑出去（漂移）。同时维护路面状态、护栏碰撞、打滑量、转速 / 档位。
-import { CAR } from './config.js';
+import { CAR, CAR_MODELS } from './config.js';
 import { clamp, lerp, wrapAngle } from './utils.js';
 
 const G = 9.81;
@@ -10,6 +10,7 @@ export class Car {
   constructor(track, { isPlayer = false } = {}) {
     this.track = track;
     this.isPlayer = isPlayer;
+    this.spec = CAR_MODELS.sport;   // 车型尺寸（轮半径、半宽），由 race 建车时指定
     this.x = 0; this.y = 0; this.z = 0; this.yaw = 0;
     this.vx = 0; this.vz = 0;
     this.vF = 0; this.vL = 0;
@@ -149,14 +150,14 @@ export class Car {
       this.nitro = Math.min(1, this.nitro + charge * dt);
     }
 
-    this.wheelAngle += (vF / C.wheelR + this.wheelspin * 8) * dt;
+    this.wheelAngle += (vF / this.spec.wheelR + this.wheelspin * 8) * dt;
     this.updateDrivetrain(dt, throttle);
   }
 
   // 护栏：把车推回界内，反向法向速度并掉速；贴着墙蹭时有摩擦
   collideWalls(n, dt) {
     const track = this.track, C = CAR;
-    const lim = track.barrierLat - C.halfWidth;
+    const lim = track.barrierLat - this.spec.halfWidth;
     const a = Math.abs(n.lat);
     if (a <= lim) return;
     const side = Math.sign(n.lat);
@@ -188,7 +189,7 @@ export class Car {
   // 转速 / 档位（只用于转速表和引擎声，不参与物理）
   updateDrivetrain(dt, throttle) {
     const C = CAR;
-    const wheelRpm = (Math.abs(this.vF) / (2 * Math.PI * C.wheelR)) * 60;
+    const wheelRpm = (Math.abs(this.vF) / (2 * Math.PI * this.spec.wheelR)) * 60;
     const ratio = () => C.gears[this.gear - 1] * C.finalDrive;
     let rpm = wheelRpm * ratio();
     if (rpm > C.shiftUp && this.gear < C.gears.length) { this.gear++; rpm = wheelRpm * ratio(); }

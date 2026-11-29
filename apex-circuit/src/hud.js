@@ -1,5 +1,5 @@
 // HUD、小地图、转速表、播报，以及菜单 / 暂停 / 设置 / 结算界面。
-import { QUALITY, CAMERAS, DIFFICULTY, TRACK, CAR, STORAGE_KEY } from './config.js';
+import { QUALITY, CAMERAS, CAR_MODELS, DIFFICULTY, TRACK, CAR, STORAGE_KEY } from './config.js';
 import { clamp, formatTime, TAU } from './utils.js';
 
 const OVERLAYS = ['menu', 'pause', 'settings', 'results'];
@@ -62,6 +62,14 @@ export class HUD {
 
   _bind() {
     const g = this.game;
+    // 车型：切换后发车格上的玩家车立刻换模型
+    this._seg('carSeg', Object.keys(CAR_MODELS), Object.fromEntries(Object.entries(CAR_MODELS).map(([k, v]) => [k, v.name])), (k) => {
+      this.$('carDesc').textContent = CAR_MODELS[k].desc;
+      g.setSetting('car', k);
+      g.audio.play('click');
+    });
+    this.setSeg('carSeg', g.settings.car);
+    this.$('carDesc').textContent = (CAR_MODELS[g.settings.car] || CAR_MODELS.sport).desc;
     this._seg('diffSeg', Object.keys(DIFFICULTY), Object.fromEntries(Object.entries(DIFFICULTY).map(([k, v]) => [k, v.name])), (k) => {
       g.menuDiff = k;
       this.$('diffDesc').textContent = DIFFICULTY[k].desc;

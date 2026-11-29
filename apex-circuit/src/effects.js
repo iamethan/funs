@@ -228,7 +228,8 @@ export class Effects {
       const rx = -fz, rz = fx;
       const speed = car.vF;
       const sp = car.slip;
-      const rearZ = -1.45, wx = 0.86;
+      const rw = car.spec.rearWheels;
+      const rearZ = rw.z, wx = rw.x;
       const wheels = [[car.x + fx * rearZ + rx * wx, car.z + fz * rearZ + rz * wx], [car.x + fx * rearZ - rx * wx, car.z + fz * rearZ - rz * wx]];
       let last = this.last.get(car);
       if (!last) { last = [null, null]; this.last.set(car, last); }
@@ -279,10 +280,10 @@ export class Effects {
         this.sparkT.set(car, st);
       }
 
-      // 氮气尾迹
+      // 氮气尾迹（出发点由车型决定：跑车的两个排气口 / 玩具车的车尾）
       if (car.boosting) {
-        for (const sx of [-0.3, 0.3]) {
-          glow.spawn(car.x - fx * 2.45 + rx * sx, car.y + 0.37, car.z - fz * 2.45 + rz * sx, -fx * 6 + (Math.random() - 0.5) * 1.2 + car.vx, (Math.random() - 0.5) * 1.2, -fz * 6 + (Math.random() - 0.5) * 1.2 + car.vz,
+        for (const e of car.spec.exhaust) {
+          glow.spawn(car.x + fx * e.z + rx * e.x, car.y + e.y, car.z + fz * e.z + rz * e.x, -fx * 6 + (Math.random() - 0.5) * 1.2 + car.vx, (Math.random() - 0.5) * 1.2, -fz * 6 + (Math.random() - 0.5) * 1.2 + car.vz,
             { life: 0.3 + Math.random() * 0.25, size: 0.22, grow: 0.6, alpha: 0.9, r: 0.35, g: 0.65, b: 1.0, drag: 3, grav: 0.4 });
         }
       }

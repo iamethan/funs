@@ -1,6 +1,7 @@
-// 镜头：追尾弹簧镜头、引擎盖、车顶；主菜单 / 冲线后的环绕镜头。
+// 镜头：追尾弹簧镜头、引擎盖、车顶；主菜单 / 冲线后的环绕镜头。距离等参数来自车型 spec.cam。
 import * as THREE from 'three';
 import { clamp, damp } from './utils.js';
+import { CAR_MODELS } from './config.js';
 
 export class ChaseCam {
   constructor(camera) {
@@ -33,6 +34,7 @@ export class ChaseCam {
 
   update(dt, car, { time = 0, menu = false, orbit = false } = {}) {
     const cam = this.camera;
+    const c = (car.spec && car.spec.cam) || CAR_MODELS.sport.cam;
     const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
     const sr = clamp(Math.abs(car.vF) / 80, 0, 1);
     let fovT = 62;
@@ -40,11 +42,12 @@ export class ChaseCam {
 
     if (menu || orbit) {
       const a = time * (orbit ? 0.45 : 0.22) + 0.6;
-      const r = orbit ? 9.5 : 8.2;
+      const r = orbit ? c.orbitR * 1.15 : c.orbitR;
       const tx = car.x + Math.sin(a) * r, tz = car.z + Math.cos(a) * r;
-      const ty = car.y + (orbit ? 2.6 : 2.3);
+      const ty = car.y + (orbit ? c.orbitH + 0.3 : c.orbitH);
       // 菜单里把注视点往镜头左侧挪，让车出现在画面右侧（左侧留给菜单）
-      const sx = menu ? -Math.cos(a) * 3.4 : 0, sz = menu ? Math.sin(a) * 3.4 : 0;
+      const shift = menu ? c.orbitR * 0.41 : 0;
+      const sx = -Math.cos(a) * shift, sz = Math.sin(a) * shift;
       const lx = car.x + sx, ly = car.y + 0.5, lz = car.z + sz;
       if (!this.ready) { this.pos.set(tx, ty, tz); this.look.set(lx, ly, lz); }
       else {
@@ -56,21 +59,21 @@ export class ChaseCam {
       this.ready = true;
     } else if (this.mode === 'hood' || this.mode === 'roof') {
       const hood = this.mode === 'hood';
-      const up = hood ? 1.02 : 1.46, fwd = hood ? 0.55 : -0.2;
-      this.pos.set(car.x + fx * fwd, car.y + up, car.z + fz * fwd);
-      this.look.set(car.x + fx * 40, car.y + (hood ? 0.55 : 0.25) - car.accelSmoothed * 0.02, car.z + fz * 40);
-      fovT = (hood ? 70 : 66) + 12 * sr;
+      const v = hood ? c.hood : c.roof;
+      this.pos.set(car.x + fx * v.fwd, car.y + v.up, car.z + fz * v.fwd);
+      this.look.set(car.x + fx * 40, car.y + v.lookY - car.accelSmoothed * 0.02, car.z + fz * 40);
+      fovT = v.fov + 12 * sr;
       this.ready = true;
     } else {
       // 追尾：位置滞后于车，速度越快拉得越远、视野越广
-      const back = 5.6 + sr * 1.3, up = 1.85 + sr * 0.3;
+      const back = c.back + sr * c.backK, up = c.up + sr * c.upK;
       const tx = car.x - fx * back, ty = car.y + up, tz = car.z - fz * back;
       if (!this.ready) this.pos.set(tx, ty, tz);
       else {
         const k = 1 - Math.exp(-6.5 * dt);
         this.pos.x += (tx - this.pos.x) * k; this.pos.y += (ty - this.pos.y) * k; this.pos.z += (tz - this.pos.z) * k;
       }
-      const la = 7 + sr * 10;
+      const la = c.look + sr * c.lookK;
       const lx = car.x + fx * la, ly = car.y + 1.0, lz = car.z + fz * la;
       if (!this.ready) this.look.set(lx, ly, lz);
       else {

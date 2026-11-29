@@ -174,11 +174,13 @@ export function updateCarModel(model, car, dt, time) {
     if (w.front) w.pivot.rotation.y = car.steer * 0.9;
     w.spin.rotation.x = car.wheelAngle;
   }
-  model.tailMat.emissiveIntensity = car.braking ? 5.5 : car.boosting ? 2.4 : 1.3;
-  const fs = car.boosting ? 0.75 + Math.random() * 0.5 : 0.001;
-  for (const f of model.flames) f.scale.set(fs, fs, fs * (0.8 + Math.random() * 0.6));
+  // 尾灯与氮气焰是跑车才有的，其它车型（玩具车）没有
+  if (model.tailMat) model.tailMat.emissiveIntensity = car.braking ? 5.5 : car.boosting ? 2.4 : 1.3;
+  if (model.flames && model.flames.length) {
+    const fs = car.boosting ? 0.75 + Math.random() * 0.5 : 0.001;
+    for (const f of model.flames) f.scale.set(fs, fs, fs * (0.8 + Math.random() * 0.6));
+  }
 }
-
 function clamp(v, a, b) {
   return v < a ? a : v > b ? b : v;
 }

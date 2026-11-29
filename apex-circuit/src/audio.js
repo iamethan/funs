@@ -78,7 +78,7 @@ export class AudioSys {
     shaper.connect(this.engFilter);
     this.engFilter.connect(this.engGain);
     this.engGain.connect(this.sfx);
-    // 基频 + 二次谐波 + 半阶（低沉的“突突”）+ 三次谐波
+    // 基频 + 二次谐波 + 半阶（低沉的“突突”）+ 三次谐波。玩具车用另一组配比：轻而尖的“发条”声
     this.oscs = [];
     for (const [type, mult, gain] of [['sawtooth', 1, 0.5], ['sawtooth', 2.01, 0.3], ['square', 0.5, 0.45], ['sawtooth', 3.02, 0.12]]) {
       const o = ctx.createOscillator();
@@ -88,8 +88,10 @@ export class AudioSys {
       o.connect(g);
       g.connect(shaper);
       o.start();
-      this.oscs.push({ o, mult });
+      this.oscs.push({ o, mult, g });
     }
+    this.MIX_ENGINE = [0.5, 0.3, 0.45, 0.12];
+    this.MIX_WHIRR = [0.2, 0.45, 0.05, 0.55];
     // 高频哨音
     this.whine = ctx.createOscillator();
     this.whine.type = 'sine';
@@ -138,18 +140,23 @@ export class AudioSys {
     this.nitroOsc = o;
   }
 
-  // 每帧更新连续音。s：玩家车状态
+  // 每帧更新连续音。s：玩家车状态（whirr = 玩具车的发条声）
   update(s) {
     if (!this.ready) return;
     const ctx = this.ctx, t = ctx.currentTime;
-    const f = (s.rpm / 60) * 3;
-    for (const { o, mult } of this.oscs) o.frequency.setTargetAtTime(f * mult, t, 0.02);
+    const whirr = !!s.whirr;
+    const f = (s.rpm / 60) * 3 * (whirr ? 2.2 : 1);
+    const mix = whirr ? this.MIX_WHIRR : this.MIX_ENGINE;
+    this.oscs.forEach(({ o, g, mult }, i) => {
+      o.frequency.setTargetAtTime(f * mult, t, 0.02);
+      g.gain.setTargetAtTime(mix[i], t, 0.1);
+    });
     this.whine.frequency.setTargetAtTime(f * 6, t, 0.03);
-    this.engFilter.frequency.setTargetAtTime(220 + s.rpm * 0.3 + s.throttle * 2400, t, 0.05);
-    const load = 0.09 + s.throttle * 0.17 + (s.rpm / CAR.rpmMax) * 0.05;
+    this.engFilter.frequency.setTargetAtTime((whirr ? 700 : 220) + s.rpm * (whirr ? 0.45 : 0.3) + s.throttle * (whirr ? 3200 : 2400), t, 0.05);
+    const load = (0.09 + s.throttle * 0.17 + (s.rpm / CAR.rpmMax) * 0.05) * (whirr ? 0.8 : 1);
     this.engGain.gain.setTargetAtTime(load * (s.boosting ? 1.3 : 1), t, 0.05);
-    this.whineGain.gain.setTargetAtTime((s.rpm / CAR.rpmMax) ** 2 * 0.05, t, 0.05);
-    this.intake.g.gain.setTargetAtTime(s.throttle * 0.12 * (0.4 + s.rpm / CAR.rpmMax), t, 0.05);
+    this.whineGain.gain.setTargetAtTime((s.rpm / CAR.rpmMax) ** 2 * (whirr ? 0.09 : 0.05), t, 0.05);
+    this.intake.g.gain.setTargetAtTime(s.throttle * 0.12 * (0.4 + s.rpm / CAR.rpmMax) * (whirr ? 0.5 : 1), t, 0.05);
     this.tire.g.gain.setTargetAtTime(clamp((s.slip - 2.2) / 7, 0, 1) * (s.onRoad ? 0.3 : 0), t, 0.04);
     const sp = clamp(Math.abs(s.speed) / 30, 0, 1);
     this.rumble.g.gain.setTargetAtTime((s.onGrass ? 0.35 : s.onCurb ? 0.5 : 0) * sp, t, 0.06);

@@ -74,6 +74,54 @@ export const DRIVERS = [
   { name: 'M. 杜兰', color: 0xff6a13, skill: 0.925 },
 ];
 
+// 车型：尺寸相关的量——轮半径、贴护栏时的半宽、碰撞圆（沿车身的偏移 z 与半径）、
+// 胎痕 / 氮气尾迹的锚点、追尾 / 环绕 / 引擎盖 / 车顶镜头参数。物理性能各车型相同。
+export const CAR_MODELS = {
+  toy: {
+    name: '玩具坦克', desc: '手工拼装的橡皮筋动力小坦克：泡沫板车身、纸盒炮塔、棉签与塑料炮管。又宽又短，转弯半径小。',
+    wheelR: 0.25, halfWidth: 1.3,
+    circles: [{ z: -0.5, r: 1.15 }, { z: 0.5, r: 1.15 }],
+    rearWheels: { z: -0.44, x: 1.21 },
+    exhaust: [{ x: 0, y: 0.32, z: -0.9 }],
+    cam: {
+      back: 4.4, backK: 1.0, up: 1.6, upK: 0.25, look: 5.5, lookK: 8,
+      orbitR: 5.6, orbitH: 1.8,
+      // “引擎盖”= 炮塔前壁外、炮管上方的炮手视角；“车顶”= 炮塔顶上方
+      hood: { fwd: 0.3, up: 1.3, lookY: 0.45, fov: 68 },
+      roof: { fwd: -0.06, up: 1.68, lookY: 0.25, fov: 64 },
+    },
+  },
+  sport: {
+    name: '跑车', desc: '清漆涂装的中置引擎跑车：低矮、修长，高速稳定。',
+    wheelR: 0.33, halfWidth: 0.98,
+    circles: [{ z: -1.15, r: 1.02 }, { z: 1.15, r: 1.02 }],
+    rearWheels: { z: -1.45, x: 0.86 },
+    exhaust: [{ x: -0.3, y: 0.37, z: -2.45 }, { x: 0.3, y: 0.37, z: -2.45 }],
+    cam: {
+      back: 5.6, backK: 1.3, up: 1.85, upK: 0.3, look: 7, lookK: 10,
+      orbitR: 8.2, orbitH: 2.3,
+      hood: { fwd: 0.55, up: 1.02, lookY: 0.55, fov: 70 },
+      roof: { fwd: -0.2, up: 1.46, lookY: 0.25, fov: 66 },
+    },
+  },
+};
+
+// 玩具坦克的尺寸（米）。车头朝 +z（炮管指向、花朵贴纸的那端），原点在两轴中点正下方。
+export const TOY = {
+  color: 0x9ed8a4,
+  deckW: 2.30, deckL: 1.65, deckT: 0.06,          // 车板：顶面印花，四边露出白色泡沫芯
+  hullW: 2.24, hullL: 1.58, hullH: 0.30,          // 侧裙
+  clearance: 0.33,                                // 侧裙底离地
+  wheelR: 0.25, wheelW: 0.13, wheelX: 1.21, wheelZ: 0.44,   // 中间的驱动轮
+  outerR: 0.21, outerW: 0.12, outerX: 1.13, outerZ: 0.70,   // 四角的小轮
+  bandW: 0.03, bandT: 0.01,                       // 橡皮筋“履带”
+  axleR: 0.025,
+  blockW: 0.10, blockH: 0.06, blockL: 0.36, blockX: 0.92, blockZ: [-0.58, -0.18, 0.22],   // 车顶橙块
+  turretW: 0.78, turretD: 0.60, turretH: 0.62, turretZ: -0.06, wall: 0.03,
+  barrelR: 0.03, barrelLen: 1.81, barrelTip: [0, 0.78, 1.12], barrelPitch: -0.28,
+  swabR: 0.011, swabLen: 0.28, headR: 0.038,
+};
+
 export const QUALITY = {
   low: { name: '低', pixelRatio: 1, shadow: 1024, samples: 0, bloom: false, trees: 0.35, aniso: 2 },
   medium: { name: '中', pixelRatio: 1.25, shadow: 2048, samples: 2, bloom: true, trees: 0.6, aniso: 4 },
@@ -87,4 +135,4 @@ export const CAMERAS = {
   roof: '车顶',
 };
 
-export const DEFAULT_SETTINGS = { quality: 'high', camera: 'chase', master: 0.8, sfx: 1, autoQuality: true };
+export const DEFAULT_SETTINGS = { quality: 'high', camera: 'chase', car: 'toy', master: 0.8, sfx: 1, autoQuality: true };

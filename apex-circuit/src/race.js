@@ -1,11 +1,16 @@
 // 比赛：发车格、发车灯倒数、圈数 / 检查点 / 排名、车车碰撞、尾流、计时与结算数据。
-import { CAR, TRACK, DIFFICULTY, DRIVERS, PLAYER_COLOR, PLAYER_NAME } from './config.js';
+import { CAR, TRACK, DIFFICULTY, DRIVERS, PLAYER_COLOR, PLAYER_NAME, CAR_MODELS, TOY } from './config.js';
 import { Car } from './carPhysics.js';
 import { Driver } from './ai.js';
 import { createCarModel, updateCarModel } from './carModel.js';
+import { createToyModel } from './toyModel.js';
 import { mulberry32 } from './utils.js';
 
 const N_CARS = 6;
+
+function createModelFor(kind, color) {
+  return kind === 'toy' ? createToyModel() : createCarModel(color);
+}
 
 export class Race {
   constructor(game) {
@@ -32,18 +37,45 @@ export class Race {
     this.gantryLights = null;
   }
 
-  // 创建 6 辆车：0–4 是 AI，5 是玩家（发车格最后一位）
+  // 玩家当前选的车型
+  playerKind() {
+    const k = this.game.settings.car;
+    return CAR_MODELS[k] ? k : 'sport';
+  }
+
+  // 主菜单切换车型：换掉玩家车的模型与尺寸参数
+  setPlayerModel(kind) {
+    const p = this.player;
+    if (!p || !CAR_MODELS[kind] || (p.modelKind === kind && p.model)) return;
+    if (p.model) {
+      this.game.scene.remove(p.model.root);
+      // 几何体和大部分材质是共享缓存，只释放这辆车独有的车漆 / 尾灯材质
+      if (p.model.paint && p.model.paint.dispose) p.model.paint.dispose();
+      if (p.model.tailMat && p.model.tailMat.dispose) p.model.tailMat.dispose();
+    }
+    p.spec = CAR_MODELS[kind];
+    p.modelKind = kind;
+    p.color = kind === 'toy' ? TOY.color : PLAYER_COLOR;
+    p.model = createModelFor(kind, p.color);
+    this.game.scene.add(p.model.root);
+    updateCarModel(p.model, p, 0, 0);
+  }
+
+  // 创建 6 辆车：0–4 是 AI（跑车），5 是玩家（发车格最后一位，车型由设置决定）
   build() {
     const track = this.track;
     for (let k = 0; k < N_CARS; k++) {
       const isPlayer = k === N_CARS - 1;
       const d = isPlayer ? { name: PLAYER_NAME, color: PLAYER_COLOR, skill: 0.975 } : DRIVERS[k];
+      const kind = isPlayer ? this.playerKind() : 'sport';
       const car = new Car(track, { isPlayer });
       car.name = d.name;
-      car.color = d.color;
+      car.color = kind === 'toy' ? TOY.color : d.color;
       car.slot = k;
       car.skill = d.skill;
-      car.model = createCarModel(d.color);
+      car.spec = CAR_MODELS[kind];
+      car.modelKind = kind;
+      car.model = createModelFor(kind, car.color);
       this.game.scene.add(car.model.root);
       this.cars.push(car);
       this.drivers.push(new Driver(car, track, {
@@ -145,25 +177,26 @@ export class Race {
     }
   }
 
-  // 每辆车用前后两个圆表示，等质量冲量解算
+  // 每辆车用沿车身的若干个圆表示（见 CAR_MODELS.circles），等质量冲量解算
   collisions() {
-    const R = 1.02, OFF = 1.15;
     const cars = this.cars;
     for (let a = 0; a < cars.length; a++) {
       for (let b = a + 1; b < cars.length; b++) {
         const A = cars[a], B = cars[b];
         const ddx = A.x - B.x, ddz = A.z - B.z;
-        if (ddx * ddx + ddz * ddz > 36) continue;
+        if (ddx * ddx + ddz * ddz > 49) continue;
         const afx = Math.sin(A.yaw), afz = Math.cos(A.yaw), bfx = Math.sin(B.yaw), bfz = Math.cos(B.yaw);
-        for (const oa of [-OFF, OFF]) {
-          for (const ob of [-OFF, OFF]) {
-            const ax = A.x + afx * oa, az = A.z + afz * oa, bx = B.x + bfx * ob, bz = B.z + bfz * ob;
-            let dx = bx - ax, dz = bz - az;
+        for (const ca of A.spec.circles) {
+          const ax0 = A.x + afx * ca.z, az0 = A.z + afz * ca.z;
+          for (const cb of B.spec.circles) {
+            const bx = B.x + bfx * cb.z, bz = B.z + bfz * cb.z;
+            let dx = bx - ax0, dz = bz - az0;
+            const rr = ca.r + cb.r;
             const d2 = dx * dx + dz * dz;
-            if (d2 >= 4 * R * R || d2 < 1e-8) continue;
+            if (d2 >= rr * rr || d2 < 1e-8) continue;
             const d = Math.sqrt(d2);
             dx /= d; dz /= d;
-            const pen = 2 * R - d;
+            const pen = rr - d;
             A.x -= dx * pen * 0.5; A.z -= dz * pen * 0.5;
             B.x += dx * pen * 0.5; B.z += dz * pen * 0.5;
             const vrel = (B.vx - A.vx) * dx + (B.vz - A.vz) * dz;
