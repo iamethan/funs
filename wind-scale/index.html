@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>风力等级 · 从 1 级到 17 级 · Three.js 交互演示</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div id="ui">
+    <header class="title">
+      <h1>风力等级 · 1 – 17 级</h1>
+      <p>蒲福风级 · 拖动滑块，看每一级的风都能做什么</p>
+    </header>
+
+    <div class="hints">拖动旋转 · 滚轮缩放 · ← → 调整风力 · 空格 自动演示</div>
+
+    <div class="bar">
+      <section class="readout">
+        <div class="lv"><span id="levelNum">3</span><span class="unit">级</span></div>
+        <div class="meta">
+          <div class="name"><span id="levelName">微风</span><span id="levelEn">Gentle breeze</span></div>
+          <div class="range"><span id="levelRange">3.4–5.4 m/s</span><span id="levelKmh">12–19 km/h</span></div>
+        </div>
+        <div class="live">
+          <span class="k">实时风速</span>
+          <span class="v"><span id="levelLive">4.2</span><span class="u">m/s</span></span>
+          <span id="levelLiveKmh" class="kmh">15 km/h</span>
+        </div>
+        <p id="levelDesc" class="desc">树叶及小枝摇动不息，旌旗展开</p>
+      </section>
+
+      <section class="slider">
+        <div class="ticks" id="ticks"></div>
+        <input id="wind" type="range" min="1" max="17" step="0.01" value="3" aria-label="风力等级">
+      </section>
+
+      <section class="controls">
+        <button id="auto" class="btn primary">▶ 自动演示</button>
+        <button id="sound" class="btn">🔇 风声：关</button>
+        <button id="record" class="btn record">● 录制</button>
+        <span id="fps" class="fps"></span>
+      </section>
+    </div>
+  </div>
+
+  <div id="loading" class="overlay">
+    <div class="spinner"></div>
+    <div>正在加载…</div>
+  </div>
+
+  <div id="error" class="overlay hidden">
+    <div class="error-box">
+      <h2>无法启动 3D 场景</h2>
+      <p id="errorText"></p>
+    </div>
+  </div>
+
+  <pre id="autotest-result" class="hidden"></pre>
+
+  <!-- app.js 是构建产物：three.js r170 + OrbitControls + 应用代码，传统脚本，file:// 下可直接双击打开 -->
+  <script src="app.js"></script>
+</body>
+</html>
