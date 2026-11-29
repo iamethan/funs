@@ -1,15 +1,18 @@
 // 比赛：发车格、发车灯倒数、圈数 / 检查点 / 排名、车车碰撞、尾流、计时与结算数据。
-import { CAR, TRACK, DIFFICULTY, DRIVERS, PLAYER_COLOR, PLAYER_NAME, CAR_MODELS, TOY } from './config.js';
+import { CAR, TRACKS, DIFFICULTY, DRIVERS, PLAYER_COLOR, PLAYER_NAME, CAR_MODELS, TOY } from './config.js';
 import { Car } from './carPhysics.js';
 import { Driver } from './ai.js';
 import { createCarModel, updateCarModel } from './carModel.js';
 import { createToyModel } from './toyModel.js';
+import { createOffroadModel } from './offroadModel.js';
 import { mulberry32 } from './utils.js';
 
 const N_CARS = 6;
 
-function createModelFor(kind, color) {
-  return kind === 'toy' ? createToyModel() : createCarModel(color);
+function createModelFor(kind, color, num) {
+  if (kind === 'toy') return createToyModel();
+  if (kind === 'suv' || kind === 'buggy' || kind === 'dakar') return createOffroadModel(kind, color, num);
+  return createCarModel(color);
 }
 
 export class Race {
@@ -47,27 +50,43 @@ export class Race {
   setPlayerModel(kind) {
     const p = this.player;
     if (!p || !CAR_MODELS[kind] || (p.modelKind === kind && p.model)) return;
-    if (p.model) {
-      this.game.scene.remove(p.model.root);
-      // 几何体和大部分材质是共享缓存，只释放这辆车独有的车漆 / 尾灯材质
-      if (p.model.paint && p.model.paint.dispose) p.model.paint.dispose();
-      if (p.model.tailMat && p.model.tailMat.dispose) p.model.tailMat.dispose();
-    }
-    p.spec = CAR_MODELS[kind];
-    p.modelKind = kind;
-    p.color = kind === 'toy' ? TOY.color : PLAYER_COLOR;
-    p.model = createModelFor(kind, p.color);
-    this.game.scene.add(p.model.root);
-    updateCarModel(p.model, p, 0, 0);
+    this.swapModel(p, kind, PLAYER_COLOR);
   }
 
-  // 创建 6 辆车：0–4 是 AI（跑车），5 是玩家（发车格最后一位，车型由设置决定）
+  // 给一辆车换模型：旧的移出场景（只释放它独有的车漆 / 尾灯材质），新的接上并同步到车的位置
+  swapModel(car, kind, color) {
+    if (car.model) {
+      this.game.scene.remove(car.model.root);
+      if (car.model.paint && car.model.paint.dispose) car.model.paint.dispose();
+      if (car.model.tailMat && car.model.tailMat.dispose) car.model.tailMat.dispose();
+    }
+    car.spec = CAR_MODELS[kind];
+    car.modelKind = kind;
+    car.color = kind === 'toy' ? TOY.color : color;
+    car.model = createModelFor(kind, car.color, car.isPlayer ? 7 : 201 + car.slot);
+    this.game.scene.add(car.model.root);
+    updateCarModel(car.model, car, 0, 0);
+  }
+
+  // 切换赛事：所有车和 AI 驾驶员改指向新赛道，AI 按新赛道的车型轮换重新建模型
+  setTrack(track) {
+    this.track = track;
+    for (const car of this.cars) car.track = track;
+    for (const d of this.drivers) d.track = track;
+    for (let k = 0; k < N_CARS - 1; k++) {
+      const car = this.cars[k];
+      const kind = track.def.aiModels[k] || 'sport';
+      if (car.modelKind !== kind) this.swapModel(car, kind, DRIVERS[k].color);
+    }
+  }
+
+  // 创建 6 辆车：0–4 是 AI（车型按赛事轮换），5 是玩家（发车格最后一位，车型由设置决定）
   build() {
     const track = this.track;
     for (let k = 0; k < N_CARS; k++) {
       const isPlayer = k === N_CARS - 1;
       const d = isPlayer ? { name: PLAYER_NAME, color: PLAYER_COLOR, skill: 0.975 } : DRIVERS[k];
-      const kind = isPlayer ? this.playerKind() : 'sport';
+      const kind = isPlayer ? this.playerKind() : (track.def.aiModels[k] || 'sport');
       const car = new Car(track, { isPlayer });
       car.name = d.name;
       car.color = kind === 'toy' ? TOY.color : d.color;
@@ -75,7 +94,7 @@ export class Race {
       car.skill = d.skill;
       car.spec = CAR_MODELS[kind];
       car.modelKind = kind;
-      car.model = createModelFor(kind, car.color);
+      car.model = createModelFor(kind, car.color, isPlayer ? 7 : 201 + k);
       this.game.scene.add(car.model.root);
       this.cars.push(car);
       this.drivers.push(new Driver(car, track, {
@@ -251,9 +270,9 @@ export class Race {
       car.lapTimes.push(t);
       const isBest = t < car.bestLap;
       if (isBest) car.bestLap = t;
-      if (car.isPlayer && car.lap <= TRACK.laps) this.events.push({ type: 'lap', lap: car.lap, time: t, best: isBest });
+      if (car.isPlayer && car.lap <= this.track.laps) this.events.push({ type: 'lap', lap: car.lap, time: t, best: isBest });
     }
-    if (car.lap > TRACK.laps) {
+    if (car.lap > this.track.laps) {
       car.finished = true;
       car.finishTime = this.time;
       car.finishPos = this.finishOrder.length + 1;

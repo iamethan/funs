@@ -1,7 +1,7 @@
 // 车辆：世界坐标下的街机物理。纵向由动力 / 制动 / 阻力驱动；侧向靠“抓地衰减”：
 // 转向改变车头朝向，而速度向量留在世界里，于是出现侧向分量，再由轮胎抓地把它吃掉。
 // 手刹降低衰减率，车尾就滑出去（漂移）。同时维护路面状态、护栏碰撞、打滑量、转速 / 档位。
-import { CAR, CAR_MODELS } from './config.js';
+import { CAR, CAR_MODELS, SURFACES } from './config.js';
 import { clamp, lerp, wrapAngle } from './utils.js';
 
 const G = 9.81;
@@ -11,6 +11,8 @@ export class Car {
     this.track = track;
     this.isPlayer = isPlayer;
     this.spec = CAR_MODELS.sport;   // 车型尺寸（轮半径、半宽），由 race 建车时指定
+    this.surface = track.surface || 'asphalt';   // 当前赛道的路面
+    this.onLoose = false;           // 在土路 / 碎石路面上（会扬尘）
     this.x = 0; this.y = 0; this.z = 0; this.yaw = 0;
     this.vx = 0; this.vz = 0;
     this.vF = 0; this.vL = 0;
@@ -50,11 +52,29 @@ export class Car {
     this.onRoad = a <= this.track.halfWidth + 0.25;
     this.onCurb = this.track.onCurb(n.idx, n.lat);
     this.onGrass = !this.onRoad && !this.onCurb;
+    this.surface = this.track.surface || 'asphalt';
+    this.onLoose = this.onRoad && SURFACES[this.surface].dust > 0;
     return n;
+  }
+
+  // 路面对抓地 / 侧向加速度 / 加速 / 滚阻的系数
+  surfaceFactors() {
+    const C = CAR, S = SURFACES[this.surface], offroad = !!this.spec.offroad;
+    const op = this.track.def.offroadPenalty ?? 1;   // 越野赛道冲出路面（灌木地）的惩罚较轻
+    const mix = (a, b) => a + (b - a) * op;
+    return {
+      // 越野车在松软路面上不吃侧向加速度惩罚，抓地也只吃一半
+      aLat: offroad ? 1 : S.aLat,
+      grip: offroad ? S.grip + (1 - S.grip) * 0.5 : S.grip,
+      drag: S.drag,
+      grassALat: mix(1, C.grass.aLat), grassAccel: mix(1, C.grass.accel), grassGrip: mix(1, C.grass.grip),
+      grassDrag: C.grass.drag * op, grassDragV: C.grass.dragV * op,
+    };
   }
 
   step(dt, input) {
     const C = CAR, track = this.track;
+    const SF = this.surfaceFactors();
     const throttle = this.throttle = clamp(input.throttle, 0, 1);
     const brake = this.brake = clamp(input.brake, 0, 1);
     const handbrake = this.handbrake = !!input.handbrake;
@@ -77,7 +97,7 @@ export class Car {
     const rate = Math.abs(target) > Math.abs(this.steer) ? C.steerIn : C.steerOut;
     this.steer += (target - this.steer) * (1 - Math.exp(-rate * dt));
     let yawRate = (vFold / C.wheelBase) * Math.tan(this.steer);
-    const gripSurface = this.onGrass ? C.grass.aLat : this.onCurb ? 0.85 : 1;
+    const gripSurface = this.onGrass ? SF.grassALat : this.onCurb ? 0.85 : SF.aLat;
     const yawLim = (C.aLatMax * gripSurface) / Math.max(Math.abs(vFold), 3);
     yawRate = clamp(yawRate, -yawLim, yawLim);
     if (handbrake && Math.abs(vFold) > 4) yawRate *= 1.35;
@@ -95,7 +115,7 @@ export class Car {
     let aF = 0;
     if (throttle > 0 && vF >= -0.5) {
       const k = clamp(1 - (Math.max(vF, 0) / vMax) ** 2, 0, 1);
-      aF += C.accel * (this.onGrass ? C.grass.accel : 1) * nitroA * k ** C.accelFalloff * throttle;
+      aF += C.accel * (this.onGrass ? SF.grassAccel : 1) * nitroA * k ** C.accelFalloff * throttle;
     }
     if (brake > 0) {
       if (vF > 0.5) aF -= C.brake * brake;
@@ -106,8 +126,11 @@ export class Car {
       aF -= Math.sign(vF) * Math.min(coast, Math.abs(vF) / dt);
     }
     if (this.onGrass) {
-      const drag = C.grass.drag + C.grass.dragV * vF * vF;
+      const drag = SF.grassDrag + SF.grassDragV * vF * vF;
       aF -= Math.sign(vF) * Math.min(drag, Math.abs(vF) / dt);
+    } else if (SF.drag) {
+      // 土路 / 碎石的滚阻
+      aF -= Math.sign(vF) * Math.min(SF.drag, Math.abs(vF) / dt);
     }
     if (this.onCurb) aF -= Math.sign(vF) * Math.min(1.5, Math.abs(vF) / dt);
     if (handbrake && Math.abs(vF) > 1) aF -= Math.sign(vF) * Math.min(5, Math.abs(vF) / dt);
@@ -119,8 +142,9 @@ export class Car {
 
     // --- 侧向抓地 ---
     let grip = handbrake ? C.gripHandbrake : C.gripLat;
-    if (this.onGrass) grip *= C.grass.grip;
+    if (this.onGrass) grip *= SF.grassGrip;
     else if (this.onCurb) grip *= 0.8;
+    else grip *= SF.grip;
     if (throttle > 0.9 && vF > 3 && vF < 30) grip *= 0.72;
     vL *= Math.exp(-grip * dt);
 

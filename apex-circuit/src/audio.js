@@ -159,8 +159,8 @@ export class AudioSys {
     this.intake.g.gain.setTargetAtTime(s.throttle * 0.12 * (0.4 + s.rpm / CAR.rpmMax) * (whirr ? 0.5 : 1), t, 0.05);
     this.tire.g.gain.setTargetAtTime(clamp((s.slip - 2.2) / 7, 0, 1) * (s.onRoad ? 0.3 : 0), t, 0.04);
     const sp = clamp(Math.abs(s.speed) / 30, 0, 1);
-    this.rumble.g.gain.setTargetAtTime((s.onGrass ? 0.35 : s.onCurb ? 0.5 : 0) * sp, t, 0.06);
-    this.rumble.f.frequency.setTargetAtTime(s.onCurb ? 280 : 170, t, 0.1);
+    this.rumble.g.gain.setTargetAtTime((s.onGrass ? 0.35 : s.onCurb ? 0.5 : s.onDirt ? 0.24 : 0) * sp, t, 0.06);
+    this.rumble.f.frequency.setTargetAtTime(s.onCurb ? 280 : s.onDirt ? 110 : 170, t, 0.1);
     this.wind.g.gain.setTargetAtTime((clamp(Math.abs(s.speed) / 80, 0, 1) ** 2) * 0.3, t, 0.1);
     this.wind.f.frequency.setTargetAtTime(250 + Math.abs(s.speed) * 12, t, 0.1);
     this.scrape.g.gain.setTargetAtTime((s.wallScrape || 0) * 0.3, t, 0.03);

@@ -1,31 +1,25 @@
 // 赛道：闭合中心线样条 → 等距采样 → 切线 / 朝向 / 曲率 / 坡度、最近点查询、赛车线、AI 目标速度剖面。
+// 赛道定义（控制点、宽度、圈数、路面）来自 config 的 TRACKS。
 import * as THREE from 'three';
-import { TRACK, CAR, AI } from './config.js';
+import { CAR, AI } from './config.js';
 import { wrapAngle, clamp } from './utils.js';
 
-// 控制点 (x, z, y)，按行驶顺序排列，第 0 个点就是起终点线。逆时针布局，主直道朝 +X。
-// 右侧是大半径上坡左弯，上方一段直道后扎进中部的发卡弯，再回到上方直道（西向），左侧下坡回到主直道。
-const POINTS = [
-  [-120, 0, 0], [200, 0, 0.4], [300, 25, 1.6], [335, 100, 3.4], [325, 195, 5.6], [265, 260, 7.0],
-  [180, 282, 7.6], [100, 282, 7.4], [80, 282, 7.2], [44.6, 267.4, 6.4], [30, 232, 5.4], [30, 150, 3.6],
-  [21.8, 130.2, 3.0], [2, 122, 2.8], [-17.8, 130.2, 2.8], [-26, 150, 3.0], [-26, 200, 4.2], [-43.6, 242.4, 5.6],
-  [-86, 260, 6.8], [-200, 268, 7.4], [-320, 268, 7.4], [-385, 240, 6.4], [-405, 170, 4.6], [-405, 90, 2.4],
-  [-390, 30, 1.0], [-340, 0, 0.2], [-200, 0, 0],
-];
-
 export class Track {
-  constructor() {
-    const N = TRACK.samples;
-    const pts = POINTS.map(([x, z, y]) => new THREE.Vector3(x, y, z));
+  constructor(def) {
+    const N = def.samples;
+    const pts = def.points.map(([x, z, y]) => new THREE.Vector3(x, y, z));
     const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
     curve.arcLengthDivisions = 4000;
     this.curve = curve;
+    this.def = def;
     this.N = N;
     this.length = curve.getLength();
     this.ds = this.length / N;
-    this.halfWidth = TRACK.halfWidth;
-    this.curbWidth = TRACK.curbWidth;
-    this.barrierLat = TRACK.halfWidth + TRACK.runoff;
+    this.halfWidth = def.halfWidth;
+    this.curbWidth = def.curbWidth;
+    this.barrierLat = def.halfWidth + def.runoff;
+    this.laps = def.laps;
+    this.surface = def.surface;
 
     this.px = new Float32Array(N);
     this.py = new Float32Array(N);
@@ -41,6 +35,7 @@ export class Track {
     this._markCurbs();
     this._racingLine();
     this._speedProfile();
+    // 发车格固定在起点线后 14 m 起（见 gridSlot）；是否落在直道上由 check() 校验（gridStraight）
   }
 
   _derive() {
@@ -71,9 +66,12 @@ export class Track {
     this.kd = dilateAbs(this.ks, 10);         // 取窗口内最大 |κ|，让减速点提前
   }
 
-  // 弯道（R < 120 m）前后铺红白路肩
+  // 弯道（R < 120 m）前后铺红白路肩；没有路肩的赛道（土路 / 碎石）全部留空
   _markCurbs() {
     const N = this.N;
+    this.curb = new Uint8Array(N);
+    this.curbRuns = [];
+    if (!this.curbWidth) return;
     const mask = new Uint8Array(N);
     for (let i = 0; i < N; i++) mask[i] = Math.abs(this.ks[i]) > 1 / 120 ? 1 : 0;
     const dil = new Uint8Array(N);
@@ -188,7 +186,8 @@ export class Track {
     return this.curb[idx] === 1 && a > this.halfWidth - 0.15 && a < this.halfWidth + this.curbWidth;
   }
 
-  // 发车格：k = 0 是杆位（最前），两列交替，左列 lat 为负
+  // 发车格：k = 0 是杆位（最前），两列交替，左列 lat 为负。杆位在起点线后 14 m。
+  // 发车格必须在直道上（起步不转向的车不能直接冲出路面），这由赛道布局保证、check() 负责校验。
   gridSlot(k) {
     const row = Math.floor(k / 2);
     const s = this.length - 14 - row * 9;
@@ -196,7 +195,7 @@ export class Track {
     return this.worldAt(s, lat, {});
   }
 
-  // 自检：长度、最小半径、最大坡度、非相邻路段的最小间距
+  // 自检：长度、最小半径、最大坡度、非相邻路段的最小间距、发车格是否在直道上
   check() {
     const N = this.N;
     let maxK = 0, maxG = 0, maxKI = 0;
@@ -224,6 +223,15 @@ export class Track {
     }
     let maxElev = 0;
     for (let i = 0; i < N; i++) maxElev = Math.max(maxElev, this.py[i]);
+    // 发车格：6 个车位都要在直道上，且整排离起点线不能太远（否则第一圈和别人差太多）
+    let gridMaxK = 0;
+    for (let k = 0; k < 6; k++) {
+      const g = this.gridSlot(k);
+      const i = g.idx;
+      for (let j = -6; j <= 6; j++) gridMaxK = Math.max(gridMaxK, Math.abs(this.ks[((i + j) % N + N) % N]));
+    }
+    const gridStraight = gridMaxK < 1 / 300;
+    const gridBack = 14;   // 杆位固定在线后 14 m
     return {
       length: Math.round(this.length),
       minRadius: 1 / maxK,
@@ -234,6 +242,7 @@ export class Track {
       clearanceAt: at,
       maxElevation: maxElev,
       curbRuns: this.curbRuns.length,
+      gridStraight, gridMinRadius: +(1 / Math.max(gridMaxK, 1e-9)).toFixed(0), gridBehindLine: gridBack,
     };
   }
 }

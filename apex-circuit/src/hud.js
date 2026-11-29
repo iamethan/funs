@@ -1,5 +1,5 @@
 // HUD、小地图、转速表、播报，以及菜单 / 暂停 / 设置 / 结算界面。
-import { QUALITY, CAMERAS, CAR_MODELS, DIFFICULTY, TRACK, CAR, STORAGE_KEY } from './config.js';
+import { QUALITY, CAMERAS, CAR_MODELS, DIFFICULTY, TRACKS, CAR, STORAGE_KEY } from './config.js';
 import { clamp, formatTime, TAU } from './utils.js';
 
 const OVERLAYS = ['menu', 'pause', 'settings', 'results'];
@@ -14,10 +14,24 @@ export class HUD {
     this.standT = 0;
     this.lightsN = -1;
     this._bind();
-    this._initMinimap(game.track);
+    this.initMinimap(game.track);
     this.tach = this.$('tach');
     this.tachCtx = this.tach.getContext('2d');
     this.syncSettings();
+    this.updateBest();
+  }
+
+  // 让菜单上的三个分段选择和说明文字与当前设置一致
+  syncMenu() {
+    const g = this.game;
+    const ev = TRACKS[g.settings.event] || TRACKS.circuit;
+    const carKey = CAR_MODELS[g.settings.car] ? g.settings.car : (CAR_MODELS[ev.defaultCar] ? ev.defaultCar : 'toy');
+    this.setSeg('trackSeg', g.settings.event in TRACKS ? g.settings.event : 'circuit');
+    this.$('trackDesc').textContent = ev.desc;
+    this.setSeg('carSeg', carKey);
+    this.$('carDesc').textContent = CAR_MODELS[carKey].desc;
+    this.setSeg('diffSeg', DIFFICULTY[g.menuDiff] ? g.menuDiff : 'normal');
+    this.$('diffDesc').textContent = DIFFICULTY[g.menuDiff].desc;
     this.updateBest();
   }
 
@@ -62,22 +76,25 @@ export class HUD {
 
   _bind() {
     const g = this.game;
+    // 赛事：切换后重建赛道与地形，玩家车换成这个赛事上次选的车
+    this._seg('trackSeg', Object.keys(TRACKS), Object.fromEntries(Object.entries(TRACKS).map(([k, v]) => [k, v.name])), (k) => {
+      this.$('trackDesc').textContent = TRACKS[k].desc;
+      g.setSetting('event', k);
+      g.audio.play('click');
+    });
     // 车型：切换后发车格上的玩家车立刻换模型
-    this._seg('carSeg', Object.keys(CAR_MODELS), Object.fromEntries(Object.entries(CAR_MODELS).map(([k, v]) => [k, v.name])), (k) => {
+    this._seg('carSeg', Object.keys(CAR_MODELS), Object.fromEntries(Object.entries(CAR_MODELS).map(([k, v]) => [k, v.short || v.name])), (k) => {
       this.$('carDesc').textContent = CAR_MODELS[k].desc;
       g.setSetting('car', k);
       g.audio.play('click');
     });
-    this.setSeg('carSeg', g.settings.car);
-    this.$('carDesc').textContent = (CAR_MODELS[g.settings.car] || CAR_MODELS.sport).desc;
     this._seg('diffSeg', Object.keys(DIFFICULTY), Object.fromEntries(Object.entries(DIFFICULTY).map(([k, v]) => [k, v.name])), (k) => {
       g.menuDiff = k;
       this.$('diffDesc').textContent = DIFFICULTY[k].desc;
       this.updateBest();
       g.audio.play('click');
     });
-    this.setSeg('diffSeg', g.menuDiff);
-    this.$('diffDesc').textContent = DIFFICULTY[g.menuDiff].desc;
+    this.syncMenu();
 
     this.on('btnStart', 'click', () => { g.audio.unlock(); g.audio.play('click'); g.startRace(g.menuDiff); });
     this.on('btnResume', 'click', () => g.resume());
@@ -120,7 +137,8 @@ export class HUD {
 
   updateBest() {
     const g = this.game;
-    const b = g.best[g.menuDiff];
+    // 纪录按「赛事:难度」分开存
+    const b = g.best[`${g.event || 'circuit'}:${g.menuDiff}`];
     const el = this.$('bestRecord');
     if (!b) { el.textContent = `${DIFFICULTY[g.menuDiff].name} · 暂无纪录`; return; }
     const parts = [];
@@ -167,11 +185,11 @@ export class HUD {
     const title = pos === 1 ? '冠军！' : pos === 2 ? '亚军' : pos === 3 ? '季军' : `第 ${pos} 名`;
     this.setText('resTitle', title);
     this.$('resTitle').className = pos <= 3 ? 'podium' : '';
-    this.setText('resSub', `${TRACK.laps} 圈 · ${DIFFICULTY[g.race.diffKey].name} · ${newRecord ? '新纪录！' : ''}`);
+    this.setText('resSub', `${g.race.track.laps} 圈 · ${DIFFICULTY[g.race.diffKey].name} · ${newRecord ? '新纪录！' : ''}`);
     const stats = [
       ['总时间', formatTime(player.finishTime)],
       ['最快圈', formatTime(player.bestLap)],
-      ['平均圈速', formatTime(player.finishTime / TRACK.laps)],
+      ['平均圈速', formatTime(player.finishTime / g.race.track.laps)],
       ['最高名次', `P${this.game.raceStats.bestPos || pos}`],
     ];
     this.$('resStats').innerHTML = stats.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
@@ -184,9 +202,11 @@ export class HUD {
 
   // ---------- 小地图 ----------
 
-  _initMinimap(track) {
+  // 小地图按当前赛道预渲染背景；切换赛事后重新调用
+  initMinimap(track) {
     const c = this.$('minimap');
     const S = c.width;
+    this.setText('lapTotal', `/ ${track.laps}`);
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (let i = 0; i < track.N; i++) {
       minX = Math.min(minX, track.px[i]); maxX = Math.max(maxX, track.px[i]);
@@ -350,7 +370,7 @@ export class HUD {
     if (!p) return;
     const racing = race.racing;
     this.setText('posBig', p.finished ? p.finishPos : p.pos);
-    this.setText('lapNum', Math.min(Math.max(p.lap, 1), TRACK.laps));
+    this.setText('lapNum', Math.min(Math.max(p.lap, 1), g.race.track.laps));
     this.setText('lapCur', formatTime(racing ? race.time - p.lapStart : 0));
     this.setText('lapLast', formatTime(p.lapTimes.length ? p.lapTimes[p.lapTimes.length - 1] : NaN));
     this.setText('lapBest', formatTime(p.bestLap));

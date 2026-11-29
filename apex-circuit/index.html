@@ -14,7 +14,7 @@
     <div class="hud-tl">
       <div class="pos-box"><span class="label">名次</span><b id="posBig">6</b><span class="pos-total">/ 6</span></div>
       <div class="lap-box">
-        <div class="lap-line"><span class="label">圈</span><b id="lapNum">1</b><span class="muted">/ 3</span></div>
+        <div class="lap-line"><span class="label">圈</span><b id="lapNum">1</b><span class="muted" id="lapTotal">/ 3</span></div>
         <div class="time-row"><span class="label">本圈</span><b id="lapCur">0:00.00</b></div>
         <div class="time-row"><span class="label">上圈</span><b id="lapLast">--:--.--</b></div>
         <div class="time-row best"><span class="label">最快</span><b id="lapBest">--:--.--</b></div>
@@ -52,10 +52,13 @@
           <p class="sub">APEX CIRCUIT · Three.js 写实 PBR 圈速赛</p>
         </div>
         <section class="panel">
+          <h2>赛事</h2>
+          <div class="seg" id="trackSeg"></div>
+          <p class="seg-desc" id="trackDesc"></p>
           <h2>车辆</h2>
           <div class="seg" id="carSeg"></div>
           <p class="seg-desc" id="carDesc"></p>
-          <h2>难度 · 3 圈 · 5 位 AI 对手</h2>
+          <h2>难度 · 5 位 AI 对手</h2>
           <div class="seg" id="diffSeg"></div>
           <p class="seg-desc" id="diffDesc"></p>
           <button id="btnStart" class="btn primary big">开始比赛</button>

@@ -233,9 +233,10 @@ async function boot() {
     renderer.render(scene, camera);
 
     overlay.update(dt, timeline.stageIndex, prog.fade);
-    // 标签锚点：冷空气在锋线左侧的近地面，锋面在坡面中段，云在云体中心，降水在雨柱中部
+    // 标签锚点：冷空气、锋面、云、降水都跟着锋线走；暖空气固定在世界坐标——暖空气不随锋线移动，
+    // 挂在锋线上的话开场时标签会跟着冷空气一路向右滑
     overlay.setLabel('cold', smoothstep(6, 8, t) * vis, anchor.set(xf0 - 50, 4, 10), camera);
-    overlay.setLabel('warm', smoothstep(4, 6, t) * vis, anchor.set(xf0 + 32, 9, 24), camera);
+    overlay.setLabel('warm', smoothstep(4, 6, t) * vis, anchor.set(36, 14, 22), camera);
     overlay.setLabel('front', prog.front * vis, anchor.set(xf0 - 26, 15, 0), camera);
     overlay.setLabel('cloud', smoothstep(38, 42, t) * vis, anchor.set(xf0 - 26, 27, 0), camera);
     overlay.setLabel('rain', prog.rain * vis, anchor.set(xf0 - 14, 12, 0), camera);
@@ -273,6 +274,7 @@ async function boot() {
     setAutoCam: (on) => {
       cam.autoCam = on;
     },
+    setParticles: (on) => air.setParticles(on),
     // 不渲染、直接推进若干秒的模拟，让粒子在跳转后立刻分布到位
     settle: (sec) => {
       for (let i = 0; i < sec * 60; i++) step(1 / 60);

@@ -83,20 +83,31 @@ code { font-family: ui-monospace, Menlo, monospace; }
 .menu-wrap { position: absolute; inset: 0; pointer-events: none; }
 .menu-left { position: absolute; left: 48px; bottom: 44px; width: 430px; pointer-events: auto; }
 .menu-right { position: absolute; right: 40px; top: 26px; width: 400px; pointer-events: auto; }
-.title-block { margin-bottom: 20px; }
-.title-block h1 { font-size: 68px; font-weight: 900; font-style: italic; letter-spacing: 0.04em; line-height: 1; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.6); }
-.title-block h1::after { content: ""; display: block; width: 120px; height: 5px; margin-top: 12px; background: var(--accent); transform: skewX(-25deg); }
-.title-block .sub { margin-top: 12px; font-size: 14px; letter-spacing: 0.12em; color: var(--muted); }
+.title-block { margin-bottom: 16px; }
+.title-block h1 { font-size: 60px; font-weight: 900; font-style: italic; letter-spacing: 0.04em; line-height: 1; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.6); }
+.title-block h1::after { content: ""; display: block; width: 110px; height: 5px; margin-top: 10px; background: var(--accent); transform: skewX(-25deg); }
+.title-block .sub { margin-top: 10px; font-size: 13px; letter-spacing: 0.12em; color: var(--muted); }
+.menu-left .panel { padding: 16px 18px; }
+.menu-right { position: absolute; right: 40px; top: 26px; width: 400px; pointer-events: auto; }
 .panel { background: var(--panel); border: 1px solid var(--line); padding: 22px 24px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.panel h2 { font-size: 13px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
-.seg { display: flex; border: 1px solid var(--line); margin-bottom: 10px; }
-.seg button { flex: 1; font-family: var(--font); font-size: 14px; font-weight: 700; padding: 10px; background: transparent; color: var(--muted); border: 0; cursor: pointer; }
+.panel h2 { font-size: 12px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); margin: 10px 0 6px; }
+.seg { display: flex; border: 1px solid var(--line); margin-bottom: 6px; }
+.seg button { flex: 1; font-family: var(--font); font-size: 13px; font-weight: 700; padding: 8px 4px; background: transparent; color: var(--muted); border: 0; cursor: pointer; white-space: nowrap; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.active { background: rgba(224, 32, 47, 0.25); color: #fff; }
-.seg-desc { font-size: 13px; color: var(--muted); line-height: 1.6; min-height: 42px; margin-bottom: 12px; }
-.best { margin-top: 12px; font-size: 13px; color: var(--muted); }
-.menu-links { margin-top: 12px; display: flex; gap: 10px; }
+.seg-desc { font-size: 12px; color: var(--muted); line-height: 1.5; min-height: 18px; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.best { margin-top: 8px; font-size: 12px; color: var(--muted); }
+.menu-links { margin-top: 8px; display: flex; gap: 10px; }
 .menu-links .btn { flex: 1; }
+.menu-left .btn.big { padding: 11px; font-size: 16px; }
+/* 窗口不高时收紧主菜单 */
+@media (max-height: 820px) {
+  .title-block h1 { font-size: 44px; }
+  .menu-left { bottom: 20px; }
+  .menu-left .panel { padding: 12px 16px; }
+  .panel h2 { margin: 6px 0 4px; }
+  .menu-left .btn.big { padding: 9px; }
+}
 .keys-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 14px; }
 .keys-table td { padding: 4px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 .keys-table td:nth-child(odd) { width: 25%; }

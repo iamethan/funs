@@ -1,9 +1,8 @@
 // 赛道网格：路面、路肩、缓冲带、护栏与立柱、起终点线与门架、广告牌、看台、维修间。
 import * as THREE from 'three';
-import { TRACK } from './config.js';
 import {
-  asphaltTextures, noiseNormalMap, curbTexture, grassTexture, textTexture, crowdTexture,
-  makeCanvas, texFromCanvas,
+  asphaltTextures, dirtTextures, gravelTextures, noiseNormalMap, curbTexture, grassTexture, textTexture, crowdTexture,
+  makeCanvas, texFromCanvas, disposeGroup,
 } from './utils.js';
 
 // 沿赛道扫出的带状网格。profile = [{ lat, dy, u, nr }]：
@@ -75,22 +74,37 @@ function railTexture() {
   return texFromCanvas(c, { srgb: true, aniso: 8 });
 }
 
-export function buildTrack(track, quality) {
+// 赛道网格。groundMat 是地形的材质（缓冲带和地形用同一张贴图，接缝看不出来）。
+// 铺装赛道有路肩、护栏、看台和维修间；土路 / 碎石路只有木桩铁丝网。
+export function buildTrack(track, quality, groundMat) {
   const group = new THREE.Group();
   group.name = 'track';
+  const def = track.def;
+  const asphalt = def.surface === 'asphalt';
   const aniso = quality.aniso;
   const hw = track.halfWidth, B = track.barrierLat;
   const N = track.N;
 
   // ---------- 路面 ----------
-  const asphalt = asphaltTextures(aniso);
-  const roadNormal = noiseNormalMap(256, 1.2, 24, 3);
-  roadNormal.repeat.set(2, 3);
-  const roadMat = new THREE.MeshStandardMaterial({
-    map: asphalt.map, roughnessMap: asphalt.roughnessMap, normalMap: roadNormal,
-    normalScale: new THREE.Vector2(0.3, 0.3), roughness: 1, metalness: 0, envMapIntensity: 0.7,
-  });
-  const road = new THREE.Mesh(ribbon(track, [{ lat: -hw, dy: 0, u: 0 }, { lat: hw, dy: 0, u: 1 }], { vScale: 1 / TRACK.tileLength }), roadMat);
+  let roadMat;
+  if (asphalt) {
+    const tex = asphaltTextures(aniso);
+    const roadNormal = noiseNormalMap(256, 1.2, 24, 3);
+    roadNormal.repeat.set(2, 3);
+    roadMat = new THREE.MeshStandardMaterial({
+      map: tex.map, roughnessMap: tex.roughnessMap, normalMap: roadNormal,
+      normalScale: new THREE.Vector2(0.3, 0.3), roughness: 1, metalness: 0, envMapIntensity: 0.7,
+    });
+  } else {
+    const tex = def.surface === 'dirt' ? dirtTextures(aniso) : gravelTextures(aniso);
+    const roadNormal = noiseNormalMap(256, def.surface === 'dirt' ? 2.4 : 1.6, 24, 3);
+    roadNormal.repeat.set(2, 3);
+    roadMat = new THREE.MeshStandardMaterial({
+      map: tex.map, roughnessMap: tex.roughnessMap, normalMap: roadNormal,
+      normalScale: new THREE.Vector2(0.6, 0.6), roughness: 1, metalness: 0, envMapIntensity: 0.3,
+    });
+  }
+  const road = new THREE.Mesh(ribbon(track, [{ lat: -hw, dy: 0, u: 0 }, { lat: hw, dy: 0, u: 1 }], { vScale: 1 / def.tileLength }), roadMat);
   road.receiveShadow = true;
   road.name = 'road';
   group.add(road);
@@ -103,6 +117,9 @@ export function buildTrack(track, quality) {
   line.receiveShadow = true;
   group.add(line);
 
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(1, 1, 1);
+  const wp = {};
+  if (asphalt) {
   // ---------- 路肩 ----------
   const curbMat = new THREE.MeshStandardMaterial({ map: curbTexture(aniso), roughness: 0.55, envMapIntensity: 0.8 });
   const cw = track.curbWidth;
@@ -121,11 +138,12 @@ export function buildTrack(track, quality) {
   const curbs = new THREE.Mesh(mergeGeos(curbGeos), curbMat);
   curbs.receiveShadow = true;
   group.add(curbs);
+  }  // end asphalt curbs
 
-  // ---------- 草地缓冲带（贴着路面、精确随路面起伏） ----------
-  const grass = grassTexture(aniso);
-  const vergeMat = new THREE.MeshStandardMaterial({ map: grass, roughness: 1, metalness: 0, envMapIntensity: 0.4 });
-  const vo = TRACK.runoff + 1;
+  // ---------- 缓冲带（贴着路面、精确随路面起伏，和地形同材质） ----------
+  const vergeMat = groundMat;
+  const cw = track.curbWidth;
+  const vo = def.runoff + 1;
   const vergeR = [
     { lat: hw + cw * 0.5, dy: -0.01 }, { lat: hw + 1.5, dy: -0.06 }, { lat: hw + 6, dy: -0.2 }, { lat: hw + vo, dy: -0.29 },
   ];
@@ -139,6 +157,7 @@ export function buildTrack(track, quality) {
     group.add(m);
   }
 
+  if (asphalt) {
   // ---------- 护栏 ----------
   const railMat = new THREE.MeshStandardMaterial({
     map: railTexture(), metalness: 0.85, roughness: 0.38, envMapIntensity: 1.2, side: THREE.DoubleSide,
@@ -157,8 +176,6 @@ export function buildTrack(track, quality) {
   const postGeo = new THREE.BoxGeometry(0.12, 1.3, 0.16);
   const postMat = new THREE.MeshStandardMaterial({ color: 0x5a5e66, metalness: 0.8, roughness: 0.5 });
   const posts = new THREE.InstancedMesh(postGeo, postMat, perSide * 2);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(1, 1, 1);
-  const wp = {};
   let n = 0;
   for (const side of [1, -1]) {
     for (let k = 0; k < perSide; k++) {
@@ -170,6 +187,32 @@ export function buildTrack(track, quality) {
   }
   posts.castShadow = true;
   group.add(posts);
+  } else {
+  // ---------- 木桩铁丝网（土路 / 碎石路） ----------
+  const spacing = 5;
+  const perSide = Math.floor(track.length / spacing);
+  const postGeo = new THREE.BoxGeometry(0.13, 1.15, 0.13);
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.9 });
+  const posts = new THREE.InstancedMesh(postGeo, postMat, perSide * 2);
+  let n = 0;
+  for (const side of [1, -1]) {
+    for (let k = 0; k < perSide; k++) {
+      track.worldAt(k * spacing, side * (B + 0.1), wp);
+      q.setFromAxisAngle(up, wp.yaw + (Math.random() - 0.5) * 0.2);
+      m4.compose(new THREE.Vector3(wp.x, wp.y + 0.22, wp.z), q, sc);
+      posts.setMatrixAt(n++, m4);
+    }
+  }
+  posts.castShadow = true;
+  group.add(posts);
+  const wireMat = new THREE.MeshStandardMaterial({ color: 0x2e2e30, roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide });
+  for (const h of [0.45, 0.65, 0.85]) {
+    for (const side of [1, -1]) {
+      const lat = side * B;
+      group.add(new THREE.Mesh(ribbon(track, [{ lat, dy: h - 0.015, u: 0, nr: -side }, { lat, dy: h + 0.015, u: 1, nr: -side }], { flip: side > 0 }), wireMat));
+    }
+  }
+  }
 
   // ---------- 起终点门架 + 发车灯 ----------
   const steel = new THREE.MeshStandardMaterial({ color: 0x2b2e33, metalness: 0.9, roughness: 0.4 });
@@ -184,7 +227,7 @@ export function buildTrack(track, quality) {
     p.castShadow = true;
     gantry.add(p);
   }
-  const banner = textTexture('APEX CIRCUIT', { bg: '#101318', fg: '#ffffff', accent: '#e0202f', sub: 'START / FINISH' });
+  const banner = textTexture(asphalt ? 'APEX CIRCUIT' : def.name, { bg: '#101318', fg: '#ffffff', accent: '#e0202f', sub: 'START / FINISH' });
   const beamMats = [steel, steel, steel, steel,
     new THREE.MeshStandardMaterial({ map: banner, roughness: 0.6 }),
     new THREE.MeshStandardMaterial({ map: banner, roughness: 0.6 })];
@@ -207,17 +250,23 @@ export function buildTrack(track, quality) {
   group.add(gantry);
 
   // ---------- 广告牌 ----------
-  const ads = [
+  const ads = asphalt ? [
     textTexture('VELOCE', { bg: '#1a0a2e', accent: '#ff3bd4' }),
     textTexture('NITRO 98', { bg: '#072a4a', accent: '#36c6ff' }),
     textTexture('山本赛车', { bg: '#3a0a0a', accent: '#ff4a3a' }),
     textTexture('PIT STOP', { bg: '#0a2a14', accent: '#4dff7a' }),
     textTexture('APEX', { bg: '#2a1a00', accent: '#ffb01e' }),
+  ] : [
+    textTexture('DUST RALLY', { bg: '#2a1a08', accent: '#ffb01e' }),
+    textTexture('4×4', { bg: '#0c2216', accent: '#7dff9a' }),
+    textTexture('OFFROAD', { bg: '#1c1208', accent: '#ff8a2a' }),
+    textTexture('GRAVEL CO', { bg: '#15181c', accent: '#c9ced2' }),
   ];
   const adGeo = new THREE.PlaneGeometry(12, 3);
   const postGeo2 = new THREE.CylinderGeometry(0.12, 0.12, 3.2, 8);
-  for (let k = 0; k < 14; k++) {
-    const s = 60 + k * 150;
+  const adSpacing = asphalt ? 150 : 220;
+  for (let k = 0; k * adSpacing + 60 < track.length; k++) {
+    const s = 60 + k * adSpacing;
     const i = Math.floor(s / track.ds) % N;
     const kap = track.ks[i];
     // 弯道放在外侧，直道默认放左侧
@@ -232,13 +281,14 @@ export function buildTrack(track, quality) {
     board.castShadow = true;
     g.add(board);
     for (const px of [-4.6, 4.6]) {
-      const p = new THREE.Mesh(postGeo2, postMat);
+      const p = new THREE.Mesh(postGeo2, steel);
       p.position.set(px, 1.6, -0.1);
       g.add(p);
     }
     group.add(g);
   }
 
+  if (asphalt) {
   // ---------- 看台（主直道外侧）。局部 +X 是远离赛道的一侧，座椅朝 -X 逐排升高 ----------
   const stand = new THREE.Group();
   const sw = track.worldAt(95, -(B + 10), wp);
@@ -294,8 +344,9 @@ export function buildTrack(track, quality) {
   pitStrip.position.set(4.65, 4.4, 0);
   pit.add(pitStrip);
   group.add(pit);
+  }
 
-  return { group, startLights, materials: { roadMat, vergeMat } };
+  return { group, startLights, materials: { roadMat, vergeMat }, dispose: () => disposeGroup(group) };
 }
 
 // 合并多个几何体（属性相同、带索引）

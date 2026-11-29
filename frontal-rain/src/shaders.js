@@ -43,18 +43,21 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 
-// 气团体积：一个覆盖全域的盒子，片元里按锋面平面裁到冷 / 暖一侧，
-// 叠加随风滚动的三维噪声，朝向盒顶淡出，斜看时略浓（菲涅耳）
+// 气团体积：一个覆盖全域的盒子，片元里按锋面平面裁到冷 / 暖一侧。
+// 盒子的远墙（背面）当作"背景板"：透明度高、起伏小，在树林后面勾出气团的形状；
+// 近墙（正面）只是一层随风飘的薄雾。两层都叠加随 uWind 漂移的三维噪声，越靠近盒顶越淡
 export const airFrag = /* glsl */ `
 uniform vec3 uColor;
 uniform float uTime;
-uniform float uAlpha;
+uniform float uAlphaBack; // 远墙（背景板）的基础透明度
+uniform float uAlphaFront; // 近墙（薄雾）的基础透明度
 uniform float uFrontX;
 uniform float uSlope;
 uniform float uSide; // -1 冷空气（d < 0 一侧），+1 暖空气（d > 0 一侧）
 uniform float uGroundBoost; // 近地面加浓
-uniform vec3 uWind; // 噪声滚动速度
+uniform vec3 uWind; // 雾气漂移速度（第一八度噪声空间的单位 / 秒，世界速度 ≈ uWind / 0.09）
 uniform float uTopY;
+uniform float uDim; // 阴天进度：背景板变淡、变灰，不抢云雨的戏
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec3 vView;
@@ -76,14 +79,21 @@ float noise(vec3 x) {
 
 void main() {
   float d = (vWorld.x - uFrontX) + vWorld.y * uSlope;
-  float edge = smoothstep(0.0, 2.0, uSide * d);
+  float back = gl_FrontFacing ? 0.0 : 1.0; // 1 = 盒子远墙（背景板）
+  float edge = smoothstep(0.0, mix(2.0, 0.8, back), uSide * d);
   if (edge <= 0.002) discard;
-  float n = noise(vWorld * 0.09 + uWind * uTime) * 0.65 + noise(vWorld * 0.23 + uWind * uTime * 2.5) * 0.35;
+  // 噪声坐标随时间递减 = 图案朝 +x 方向移动，所以 uWind 就是雾气的真实漂移方向
+  vec3 flow = uWind * uTime;
+  float n = noise(vWorld * 0.09 - flow) * 0.65 + noise(vWorld * 0.23 - flow * 2.5) * 0.35;
   float fres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 2.0);
   float top = 1.0 - smoothstep(uTopY - 10.0, uTopY, vWorld.y);
-  float ground = 1.0 + uGroundBoost * (1.0 - smoothstep(0.0, 9.0, vWorld.y));
-  float a = uAlpha * edge * top * ground * (0.35 + 0.65 * n) * (0.55 + 0.9 * fres);
-  gl_FragColor = vec4(uColor * (0.8 + 0.4 * n), a);
+  float ground = 1.0 + uGroundBoost * (1.0 - smoothstep(0.0, 9.0, vWorld.y)) * (1.0 - 0.5 * back);
+  float tex = mix(0.35 + 0.65 * n, 0.82 + 0.3 * n, back);
+  float facing = mix(0.55 + 0.9 * fres, 1.0, back);
+  float base = mix(uAlphaFront, uAlphaBack * (1.0 - 0.45 * uDim), back);
+  float a = min(0.92, base * edge * top * ground * tex * facing);
+  vec3 col = mix(uColor, vec3(0.5, 0.52, 0.56), 0.25 * uDim * back);
+  gl_FragColor = vec4(col * mix(0.8 + 0.4 * n, 0.9 + 0.2 * n, back), a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -109,6 +119,45 @@ varying vec3 vColor;
 varying float vAlpha;
 void main() {
   float a = texture2D(uMap, gl_PointCoord).a * vAlpha;
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(vColor, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+// 气团里的流动短划线：实例化的公告板四边形，沿各自的运动方向拉长，像无数小箭头。
+// 把速度变换到视空间，取它在屏幕上的投影方向来旋转四边形
+export const streakVert = /* glsl */ `
+attribute vec3 aOffset;
+attribute vec3 aVel;
+attribute float aSize;
+attribute float aAlpha;
+attribute vec3 aColor;
+varying vec2 vUv;
+varying vec3 vColor;
+varying float vAlpha;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(aOffset, 1.0);
+  vec3 vv = (modelViewMatrix * vec4(aVel, 0.0)).xyz;
+  vec2 dir = vv.xy;
+  if (length(dir) < 1e-4) dir = vec2(0.0, 1.0);
+  dir = normalize(dir);
+  vec2 p = position.xy * vec2(2.6, 0.55) * aSize; // 长边沿运动方向
+  mv.x += dir.x * p.x - dir.y * p.y;
+  mv.y += dir.y * p.x + dir.x * p.y;
+  gl_Position = projectionMatrix * mv;
+  vUv = uv;
+  vColor = aColor;
+  vAlpha = aAlpha;
+}`;
+
+export const streakFrag = /* glsl */ `
+uniform sampler2D uMap;
+varying vec2 vUv;
+varying vec3 vColor;
+varying float vAlpha;
+void main() {
+  float a = texture2D(uMap, vUv).a * vAlpha;
   if (a < 0.01) discard;
   gl_FragColor = vec4(vColor, a);
   #include <tonemapping_fragment>

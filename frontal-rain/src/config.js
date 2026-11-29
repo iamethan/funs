@@ -12,8 +12,8 @@ export const MODE = {
   frontDrift: 8, // 降水阶段锋线继续前进的距离（雨区随之移动）
   condensationY: 10, // 凝结高度：暖空气爬升到此以上开始"凝结"（粒子变白、成云）
   cloudCount: 240,
-  coldParticles: 2600,
-  warmParticles: 2600,
+  coldParticles: 1500,
+  warmParticles: 1500,
   rainMax: 1500,
   // 闪电时刻（秒）。写死而不是随机，拖进度条回看时能复现
   lightningTimes: [53.5, 56.6, 60.2, 63.1],
@@ -26,8 +26,10 @@ export const SLOPE_DIR = new THREE.Vector3(-SLOPE_K, 1, 0).normalize(); // 沿�
 export const SLOPE_NORMAL = new THREE.Vector3(1, SLOPE_K, 0).normalize(); // 锋面法线，指向暖空气一侧
 
 export const COLORS = {
-  cold: 0x3f8dff,
-  warm: 0xff7a3d,
+  cold: 0x3f8dff, // 冷空气背景板、箭头
+  warm: 0xff7a3d, // 暖空气背景板、箭头
+  streakCold: 0x9fd0ff, // 冷空气里的短划线：比背景板浅，才看得清
+  streakWarm: 0xffc27d,
   front: 0xffd84d,
   rain: 0xbfe3ff,
   skyClear: { top: 0x2b79d8, bottom: 0xc4e6ff },

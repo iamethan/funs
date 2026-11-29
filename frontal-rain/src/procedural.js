@@ -124,12 +124,12 @@ export function shadowBlob(size = 256) {
 
 // 画面内的标签（圆角药丸 + 色点 + 文字）。贴图按 2 倍分辨率绘制，返回的 width / height 是逻辑像素
 export function makeLabel(text, color, scale = 2) {
-  const font = `600 15px ${FONT}`;
+  const font = `600 17px ${FONT}`;
   const probe = makeCanvas(1, 1).getContext('2d');
   probe.font = font;
   const tw = probe.measureText(text).width;
-  const w = Math.ceil(tw) + 48;
-  const h = 36;
+  const w = Math.ceil(tw) + 50;
+  const h = 40;
   const c = makeCanvas(w * scale, h * scale);
   const g = c.getContext('2d');
   g.scale(scale, scale);
@@ -141,12 +141,12 @@ export function makeLabel(text, color, scale = 2) {
   g.stroke();
   g.fillStyle = color;
   g.beginPath();
-  g.arc(19, h / 2, 5, 0, Math.PI * 2);
+  g.arc(20, h / 2, 5.5, 0, Math.PI * 2);
   g.fill();
   g.font = font;
   g.textBaseline = 'middle';
   g.fillStyle = '#fff';
-  g.fillText(text, 31, h / 2 + 0.5);
+  g.fillText(text, 33, h / 2 + 0.5);
   return { texture: toTexture(c), width: w, height: h };
 }
 

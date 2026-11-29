@@ -61,12 +61,13 @@ export class Timeline {
     return {
       t,
       coldIn,
-      // 地面锋线位置：冷空气从左侧推入，降水阶段再缓慢前进
-      frontX: MODE.frontX0 - 70 * (1 - coldIn) + MODE.frontDrift * s(44, 64, t),
+      // 地面锋线位置：冷空气从左侧推进 55 个单位（速度与暖空气的流动接近，两团空气看起来是在相向而行），
+      // 降水阶段再缓慢前进
+      frontX: MODE.frontX0 - 55 * (1 - coldIn) + MODE.frontDrift * s(44, 64, t),
       coldAir: s(3, 6, t),
       warmAir: s(2, 7, t),
       front: s(14, 18, t),
-      arrows: s(5, 8, t) * (1 - s(46, 50, t)),
+      arrows: s(5, 8, t), // 两支水平方向箭头出现后常驻
       liftArrow: s(24, 27, t) * (1 - s(38, 42, t)),
       cloud: s(32, 46, t),
       dark: s(34, 48, t),

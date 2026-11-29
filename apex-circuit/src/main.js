@@ -1,7 +1,7 @@
 // 启动、状态机、主循环、画质、存档、调试钩子、无头自测。
 import * as THREE from 'three';
-import { QUALITY, DEFAULT_SETTINGS, STORAGE_KEY, DIFFICULTY, TRACK, CAR, CAMERAS, CAR_MODELS } from './config.js';
-import { clamp, damp, formatTime } from './utils.js';
+import { QUALITY, DEFAULT_SETTINGS, STORAGE_KEY, DIFFICULTY, TRACKS, THEMES, CAR, CAMERAS, CAR_MODELS } from './config.js';
+import { clamp, damp, formatTime, disposeGroup, wrapAngle } from './utils.js';
 import { Input } from './input.js';
 import { Track } from './track.js';
 import { buildTrack } from './trackMesh.js';
@@ -59,6 +59,12 @@ function showError(err) {
 function setState(s) {
   game.state = s;
   game.stateLog.push(s);
+  // 调试：记录每次状态变化的时刻和调用来源（排查“自己退回主菜单”这类问题时用）
+  if (!game.stateTrace) game.stateTrace = [];
+  if (game.stateTrace.length < 40) {
+    game.stateTrace.push([Math.round(performance.now()), s,
+      new Error().stack.split('\n').slice(2, 5).map((l) => l.trim().replace(/^at /, '').replace(/\(.*[\\/]/, '(')).join(' <- ')]);
+  }
 }
 
 // ---------- 初始化 ----------
@@ -85,23 +91,24 @@ function boot() {
 
   game.settings = { ...DEFAULT_SETTINGS, ...load(STORAGE_KEY + ':settings', {}) };
   if (!QUALITY[game.settings.quality]) game.settings.quality = 'high';
-  if (!CAR_MODELS[game.settings.car]) game.settings.car = 'toy';
+  game.settings.carByEvent = { ...DEFAULT_SETTINGS.carByEvent, ...(game.settings.carByEvent || {}) };
+  if (!TRACKS[game.settings.event]) game.settings.event = 'circuit';
+  // 每个赛事记住上次选的车
+  const evCar = game.settings.carByEvent[game.settings.event];
+  game.settings.car = CAR_MODELS[evCar] ? evCar : TRACKS[game.settings.event].defaultCar;
   game.best = load(STORAGE_KEY + ':best', {});
+  // 旧版本的纪录只按难度存，没有赛事前缀的视为铺装环道
+  for (const k of Object.keys(game.best)) {
+    if (!k.includes(':')) { game.best['circuit:' + k] = game.best[k]; delete game.best[k]; }
+  }
   game.q = QUALITY[game.settings.quality];
+  game.exposure = 1;
 
   const scene = new THREE.Scene();
   game.scene = scene;
   game.camera = new THREE.PerspectiveCamera(62, window.innerWidth / Math.max(1, window.innerHeight), 0.3, 9000);
 
-  game.track = new Track();
-  game.env = buildEnvironment(game.track, renderer, game.q);
-  scene.add(game.env.group);
-  scene.environment = game.env.envRT.texture;
-  scene.environmentIntensity = 0.6;
-  scene.fog = new THREE.FogExp2(game.env.fogColor, 0.0008);
-  game.trackMesh = buildTrack(game.track, game.q);
-  scene.add(game.trackMesh.group);
-
+  buildEvent(game.settings.event);
   game.input = new Input();
   game.input.init();
   game.audio = new AudioSys();
@@ -137,6 +144,54 @@ function boot() {
     setTimeout(runAutotest, 50);
   }
   requestAnimationFrame(loop);
+}
+
+// ---------- 赛事（赛道 + 地形 + 环境）----------
+
+// 释放旧的赛道网格与地形，按赛事定义重建；切换赛事和启动时都走这里
+function buildEvent(key) {
+  const g = game;
+  const def = TRACKS[key] || TRACKS.circuit;
+  if (g.trackMesh) { g.scene.remove(g.trackMesh.group); g.trackMesh.dispose(); g.trackMesh = null; }
+  if (g.env) {
+    g.scene.remove(g.env.group);
+    disposeGroup(g.env.group);
+    g.env.envRT.dispose();
+    g.env = null;
+  }
+  g.event = key in TRACKS ? key : 'circuit';
+  g.track = new Track(def);
+  g.env = buildEnvironment(g.track, g.renderer, g.q, THEMES[def.theme]);
+  g.scene.add(g.env.group);
+  g.scene.environment = g.env.envRT.texture;
+  g.scene.environmentIntensity = g.env.theme.envIntensity;
+  g.scene.fog = new THREE.FogExp2(g.env.fogColor, g.env.fogDensity);
+  g.exposure = g.env.theme.exposure;
+  g.trackMesh = buildTrack(g.track, g.q, g.env.terrainMat);
+  g.scene.add(g.trackMesh.group);
+  if (g.race) {
+    g.race.gantryLights = g.trackMesh.startLights;
+    g.race.setTrack(g.track);
+  }
+  if (g.hud) g.hud.initMinimap(g.track);
+}
+
+// 主菜单里切换赛事：先显示加载层，下一拍再同步构建（构建要几百毫秒）
+function loadEvent(key, done) {
+  const g = game;
+  if (g.event === key && g.track) { if (done) done(); return; }
+  const loading = document.getElementById('loading');
+  if (loading) loading.classList.remove('hidden');
+  setTimeout(() => {
+    try {
+      buildEvent(key);
+    } catch (err) {
+      g.lastError = (err && err.stack) || String(err);
+      console.error(err);
+    }
+    if (loading && g.state !== 'boot') loading.classList.add('hidden');
+    if (done) done();
+  }, 30);
 }
 
 function bindEvents() {
@@ -189,7 +244,9 @@ function showResults() {
   const g = game, race = g.race, p = race.player;
   g.finishShown = true;
   setState('results');
-  const b = g.best[g.menuDiff] || (g.best[g.menuDiff] = {});
+  // 纪录按「赛事:难度」分开存
+  const rkey = `${g.event || 'circuit'}:${g.menuDiff}`;
+  const b = g.best[rkey] || (g.best[rkey] = {});
   let rec = false;
   if (!b.lap || p.bestLap < b.lap) { b.lap = p.bestLap; rec = true; }
   if (!b.race || p.finishTime < b.race) { b.race = p.finishTime; rec = true; }
@@ -217,7 +274,7 @@ game.pause = () => {
   setState('paused');
   const race = game.race, p = race.player;
   const info = document.getElementById('pauseInfo');
-  if (info) info.textContent = race.racing ? `第 ${Math.min(Math.max(p.lap, 1), TRACK.laps)} 圈 · 名次 P${p.pos} · ${formatTime(race.time)}` : '发车准备中';
+  if (info) info.textContent = race.racing ? `第 ${Math.min(Math.max(p.lap, 1), race.track.laps)} 圈 · 名次 P${p.pos} · ${formatTime(race.time)}` : '发车准备中';
   game.hud.showOverlay('pause');
 };
 game.resume = () => {
@@ -232,10 +289,24 @@ game.setSetting = (k, v) => {
   else if (k === 'camera' && ['grid', 'racing', 'finished'].includes(game.state) && !game.autopilot) { game.cam.mode = v; game.cam.ready = false; }
   else if (k === 'master' || k === 'sfx') game.audio.setVolumes(game.settings);
   else if (k === 'car') {
-    // 车型：换掉玩家车的模型和尺寸参数，主菜单里立刻能看到
+    // 车型：换掉玩家车的模型和尺寸参数，主菜单里立刻能看到；每个赛事各自记住
     game.settings.car = CAR_MODELS[v] ? v : 'sport';
+    game.settings.carByEvent[game.event || 'circuit'] = game.settings.car;
     game.race.setPlayerModel(game.settings.car);
     if (game.state === 'menu') game.cam.snap(game.race.player);
+  } else if (k === 'event') {
+    // 赛事：重建赛道与地形，并把车换成这个赛事上次选的（第一次用默认车）
+    const key = TRACKS[v] ? v : 'circuit';
+    game.settings.event = key;
+    const car = CAR_MODELS[game.settings.carByEvent[key]] ? game.settings.carByEvent[key] : TRACKS[key].defaultCar;
+    game.settings.car = car;
+    game.settings.carByEvent[key] = car;
+    loadEvent(key, () => {
+      game.race.setPlayerModel(car);
+      game.race.setup(game.menuDiff);
+      game.fx.reset();
+      if (game.state === 'menu') { game.cam.snap(game.race.player); game.hud.syncMenu(); }
+    });
   }
   save(STORAGE_KEY + ':settings', game.settings);
 };
@@ -288,7 +359,7 @@ function handleEvents() {
       case 'light': g.audio.play('light'); break;
       case 'go': g.audio.play('go'); g.hud.announce('出发！'); break;
       case 'lap':
-        g.hud.announce(e.lap === TRACK.laps ? `最后一圈 · ${formatTime(e.time)}` : `第 ${e.lap} 圈 · ${formatTime(e.time)}`, e.best ? 'gold' : '');
+        g.hud.announce(e.lap === race.track.laps ? `最后一圈 · ${formatTime(e.time)}` : `第 ${e.lap} 圈 · ${formatTime(e.time)}`, e.best ? 'gold' : '');
         g.audio.play(e.best ? 'best' : 'lap');
         break;
       case 'pos': if (e.up) { g.hud.announce(`超车！ P${e.pos}`); g.audio.play('pos'); } break;
@@ -332,7 +403,7 @@ function present(dt) {
     throttle: idle ? 0 : p.throttle,
     speed: idle ? 0 : p.vF,
     slip: idle ? 0 : p.slip,
-    onRoad: p.onRoad, onGrass: idle ? false : p.onGrass, onCurb: idle ? false : p.onCurb,
+    onRoad: p.onRoad, onGrass: idle ? false : p.onGrass, onCurb: idle ? false : p.onCurb, onDirt: idle ? false : p.onLoose,
     boosting: idle ? false : p.boosting,
     wallScrape: idle ? 0 : p.wallScrape,
     whirr: p.modelKind === 'toy',     // 玩具车：发条般的嗡嗡声，不是引擎
@@ -365,7 +436,7 @@ function renderFrame(dt) {
   const g = game, p = g.race.player;
   const sr = clamp(Math.abs(p.vF) / 80, 0, 1);
   g.nitroFx = damp(g.nitroFx || 0, p.boosting ? 1 : 0, 6, dt);
-  g.post.render(g.scene, g.camera, { speed: sr * sr, nitro: g.nitroFx, time: g.time, exposure: 1.0 });
+  g.post.render(g.scene, g.camera, { speed: sr * sr, nitro: g.nitroFx, time: g.time, exposure: g.exposure || 1.0 });
 }
 
 let last = performance.now();
@@ -401,10 +472,16 @@ function loop(now) {
 function installDebug() {
   const g = game;
   g.debug = {
-    start(diff = 'normal', { autopilot = true, headless = true, car = null } = {}) {
+    start(diff = 'normal', { autopilot = true, headless = true, car = null, event = null } = {}) {
       g.autopilot = autopilot;
       g.headless = headless;
       g.autotest = true;
+      // 指定赛事：同步重建赛道与地形；没指定车就用这个赛事的默认车
+      if (event && TRACKS[event]) {
+        if (event !== g.event) buildEvent(event);
+        g.settings.event = event;
+        if (!car) car = TRACKS[event].defaultCar;
+      }
       if (car && CAR_MODELS[car]) { g.settings.car = car; g.race.setPlayerModel(car); }
       startRace(diff);
       return true;
@@ -463,17 +540,46 @@ function runAutotest() {
   };
   try {
     if (mode === 'track') {
-      const c = g.track.check();
-      done({ ...c, pass: c.minClearance >= 45 && c.minRadius >= 18 && c.maxGrade <= 0.08 });
+      // 每条赛道都查一遍
+      const tracks = {};
+      let pass = true;
+      for (const key of Object.keys(TRACKS)) {
+        const c = new Track(TRACKS[key]).check();
+        const ok = c.minClearance >= 45 && c.minRadius >= 18 && c.maxGrade <= 0.08 && c.gridStraight;
+        pass = pass && ok;
+        tracks[key] = { ...c, pass: ok };
+      }
+      done({ tracks, pass });
     } else if (mode === 'physics') physicsTest(done);
+    else if (mode === 'probe') gridProbe(done);
     else if (mode === 'race') raceTest(done);
     else if (mode === 'flow') flowTest(done);
-    else if (mode === 'perf') perfTest(done);
+    else if (mode === 'perf' || mode.startsWith('perf:')) perfTest(done, mode.includes(':') ? mode.slice(5) : null);
     else if (mode.startsWith('shot:')) setupShot(mode.slice(5));
     else done({ error: 'unknown mode ' + mode });
   } catch (err) {
     done({ error: String((err && err.stack) || err) });
   }
+}
+
+// 探针：各赛事里，玩家车从发车格全油门跑 7 秒，每秒记录位置 / 路面状态 / 车速（排查起步卡住）
+function gridProbe(done) {
+  const g = game, d = g.debug, race = g.race;
+  const out = {};
+  for (const ev of Object.keys(TRACKS)) {
+    d.start('normal', { autopilot: false, event: ev });
+    d.skipCountdown();
+    const p = race.player;
+    const log = [];
+    d.input({ throttle: 1 });
+    for (let sec = 0; sec < 7; sec++) {
+      d.simulate(1);
+      log.push({ t: sec + 1, vF: +p.vF.toFixed(1), s: +p.s.toFixed(1), lat: +p.lat.toFixed(2), road: p.onRoad, grass: p.onGrass, yawErr: +(wrapAngle(p.yaw - g.track.yaw[Math.round(p.s / g.track.ds) % g.track.N])).toFixed(2), steer: +p.steer.toFixed(2), wall: +p.wallHit.toFixed(1), bump: +p.bump.toFixed(1) });
+    }
+    d.input(null);
+    out[ev] = { car: p.modelKind, slot: race.cars.indexOf(p), grid: g.track.gridSlot(5), log };
+  }
+  done(out);
 }
 
 function physicsTest(done) {
@@ -573,6 +679,33 @@ function physicsTest(done) {
     const base2 = p.lap;
     run(3);
     check('未过检查点不计圈', p.lap === base2 && p.lapTimes.length === 0, [base2, p.lap]);
+    // 9. 路面：量 1 秒内车头转过的角度（过弯能力）。土路上跑车转弯变慢，越野车不受影响
+    const turnRate = () => { const y0 = p.yaw; run(1.0); return Math.abs(wrapAngle(p.yaw - y0)); };
+    d.start('normal', { autopilot: false, car: 'sport', event: 'wasteland' });
+    d.skipCountdown();
+    d.teleport(40, 0, 26);
+    d.input({ throttle: 0.5, steer: 1 });
+    turnRate();                       // 先让转向稳定下来
+    d.teleport(40, 0, 26);
+    const yawSportDirt = turnRate();
+    const dirt = p.onLoose;
+    g.settings.car = 'suv';
+    race.setPlayerModel('suv');
+    d.teleport(40, 0, 26);
+    turnRate();
+    d.teleport(40, 0, 26);
+    const yawSuvDirt = turnRate();
+    check('土路上越野车转弯比跑车利落', dirt && yawSuvDirt > yawSportDirt * 1.1, [yawSportDirt, yawSuvDirt]);
+    // 同一辆跑车回到铺装路面上转弯更快
+    d.start('normal', { autopilot: false, car: 'sport', event: 'circuit' });
+    d.skipCountdown();
+    d.teleport(10, 0, 26);
+    d.input({ throttle: 0.5, steer: 1 });
+    turnRate();
+    d.teleport(10, 0, 26);
+    const yawSportAsphalt = turnRate();
+    check('跑车在土路上转弯比铺装路面慢', yawSportAsphalt > yawSportDirt * 1.1, [yawSportDirt, yawSportAsphalt]);
+    g.event = 'circuit';
   } catch (err) {
     r.errors.push(String((err && err.stack) || err));
   }
@@ -581,11 +714,12 @@ function physicsTest(done) {
   done(r);
 }
 
-// 一场完整的自动驾驶比赛（车型由 kind 决定），结果交给 cb
-function runRace(kind, cb) {
-  const g = game, d = g.debug, race = g.race, track = g.track;
-  const log = { car: kind, errors: [], lapTimes: null, ai: [], maxSpeed: 0, bumps: 0, wallHits: 0, posOk: true, nanOk: true, inBounds: true, stuck: [], lights: [] };
-  d.start('normal', { car: kind });
+// 一场完整的自动驾驶比赛（赛事 + 车型），结果交给 cb
+function runRace(event, kind, cb) {
+  const g = game, d = g.debug, race = g.race;
+  const log = { event, car: kind, errors: [], lapTimes: null, ai: [], maxSpeed: 0, bumps: 0, wallHits: 0, posOk: true, nanOk: true, inBounds: true, stuck: [], lights: [] };
+  d.start('normal', { car: kind, event });
+  const track = g.track;
   const p = race.player;
   let simT = 0;
   const hist = race.cars.map(() => []);
@@ -656,13 +790,21 @@ function runRace(kind, cb) {
   }, 0);
 }
 
-// 玩具车和跑车各跑一场
+// 四场：环道×玩具、环道×跑车、荒野×皮卡、森林×达喀尔，依次跑
 function raceTest(done) {
-  runRace('toy', (toy) => {
-    setTimeout(() => runRace('sport', (sport) => {
-      done({ toy, sport, pass: toy.pass && sport.pass });
+  const combos = [['circuit', 'toy'], ['circuit', 'sport'], ['wasteland', 'suv'], ['forest', 'dakar']];
+  const results = {};
+  const next = (i) => {
+    if (i >= combos.length) {
+      done({ ...results, pass: combos.every(([e, k]) => results[`${e}:${k}`] && results[`${e}:${k}`].pass) });
+      return;
+    }
+    setTimeout(() => runRace(combos[i][0], combos[i][1], (log) => {
+      results[`${combos[i][0]}:${combos[i][1]}`] = log;
+      next(i + 1);
     }), 0);
-  });
+  };
+  next(0);
 }
 
 function flowTest(done) {
@@ -721,21 +863,73 @@ function flowTest(done) {
     g.toMenu();
     rec(g.state);
     log.toyRuns = (() => { d.start('rookie'); d.skipCountdown(); d.simulate(20); return p.progress > 100; })();
+    // 切换赛事：荒野（同步重建），玩家车换成这个赛事的默认车，AI 也换成越野车
+    g.toMenu();
+    buildEvent('wasteland');
+    g.race.setPlayerModel('suv');
+    g.race.setup('rookie');
+    g.hud.initMinimap(g.track);
+    log.eventSwitch = g.event === 'wasteland' && g.track.def.surface === 'dirt' && race.cars.slice(0, 5).every((c) => c.spec.offroad);
+    d.skipCountdown();
+    d.simulate(20);
+    log.wastelandRuns = p.progress > 100 && p.onLoose === false ? false : p.progress > 100;
+    // 荒野上的纪录和环道分开存
+    g.best = {};
+    g.event = 'wasteland';
+    g.menuDiff = 'normal';
+    showResults();
+    log.recordsKeyed = !!g.best['wasteland:normal'] && !g.best['normal'];
+    g.toMenu();
+    buildEvent('forest');
+    log.forestBuilt = g.track.def.surface === 'gravel' && g.track.def.theme === 'forest';
+    buildEvent('circuit');
+    log.circuitBack = g.track.def.surface === 'asphalt' && race.cars[0].modelKind === 'sport';
+    rec(g.state);
   } catch (err) {
     log.errors.push(String((err && err.stack) || err));
   }
+  // 走一遍主菜单的异步切换路径（加载层 → 下一拍重建 → 换车）
+  setTimeout(() => {
+    try {
+      g.setSetting('event', 'forest');
+      setTimeout(() => {
+        try {
+          log.asyncSwitch = g.event === 'forest' && p.modelKind === 'dakar' && g.track.def.surface === 'gravel' && race.cars[0].modelKind === 'dakar'
+            && document.getElementById('loading').classList.contains('hidden');
+          g.setSetting('event', 'circuit');
+        } catch (err) {
+          log.errors.push(String((err && err.stack) || err));
+        }
+        setTimeout(() => {
+          try {
+            log.asyncBack = g.event === 'circuit' && g.track.def.surface === 'asphalt';
+          } catch (err) {
+            log.errors.push(String((err && err.stack) || err));
+          }
+          finishFlow(log, done);
+        }, 400);
+      }, 400);
+    } catch (err) {
+      log.errors.push(String((err && err.stack) || err));
+      finishFlow(log, done);
+    }
+  }, 0);
+}
+
+function finishFlow(log, done) {
   const s = log.states;
   log.pass = log.errors.length === 0
     && s[0] === 'menu' && s[1] === 'grid' && s[2] === 'racing' && s[3] === 'finished' && s[4] === 'results' && s[5] === 'results'
-    && s[6] === 'grid' && s[7] === 'racing' && s[8] === 'paused' && s[9] === 'racing' && s[10] === 'menu' && s[12] === 'menu' && s.length === 13
+    && s[6] === 'grid' && s[7] === 'racing' && s[8] === 'paused' && s[9] === 'racing' && s[10] === 'menu' && s[12] === 'menu' && s[13] === 'menu' && s.length === 14
     && log.lights.join() === '1,2,3,4,5' && log.resultsVisible && log.resultsRows === 6 && log.pausedFrozen && log.resumedMoved
-    && log.menuVisible && log.rookieRuns && log.switchSport && log.switchToy && log.toyRuns;
+    && log.menuVisible && log.rookieRuns && log.switchSport && log.switchToy && log.toyRuns
+    && log.eventSwitch && log.wastelandRuns && log.recordsKeyed && log.forestBuilt && log.circuitBack && log.asyncSwitch && log.asyncBack;
   done(log);
 }
 
-function perfTest(done) {
+function perfTest(done, event = null) {
   const g = game, d = g.debug;
-  d.start('normal', { autopilot: true, headless: false });
+  d.start('normal', { autopilot: true, headless: false, event });
   d.skipCountdown();
   d.simulate(8);
   const times = [];
@@ -752,7 +946,7 @@ function perfTest(done) {
       const info = g.post.info || g.renderer.info.render;
       done({
         avgFps: +(1000 / avg).toFixed(1), p50: +sorted[Math.floor(sorted.length * 0.5)].toFixed(2), p95: +sorted[Math.floor(sorted.length * 0.95)].toFixed(2), worst: +sorted[sorted.length - 1].toFixed(2),
-        drawCalls: info.calls, triangles: info.triangles, pixelRatio: g.renderer.getPixelRatio(), size: [g.renderer.domElement.width, g.renderer.domElement.height], quality: g.settings.quality,
+        drawCalls: info.calls, triangles: info.triangles, pixelRatio: g.renderer.getPixelRatio(), size: [g.renderer.domElement.width, g.renderer.domElement.height], quality: g.settings.quality, event: g.event, car: g.race.player.modelKind,
         error: g.lastError,
       });
     }
@@ -767,15 +961,54 @@ function setupShot(name) {
   // 逻辑先推进了很久，镜头先一步对位到车后再做表现层更新（实际游玩时镜头是连续跟随的）
   const pose = (dt = 0.016) => { g.cam.snap(p); for (let i = 0; i < 30; i++) present(dt); };
   if (name === 'overview') {
+    // 当前赛事的正上方俯视
     g.freeze = true;
-    cam.position.set(-35, 760, 180);
+    const [cx, cz] = g.env.center;
+    let ext = 0;
+    for (let i = 0; i < g.track.N; i++) ext = Math.max(ext, Math.abs(g.track.px[i] - cx), Math.abs(g.track.pz[i] - cz));
+    cam.position.set(cx, ext * 1.25 + 300, cz + 30);
     cam.up.set(0, 0, -1);
-    cam.lookAt(-35, 0, 140);
+    cam.fov = 60;
+    cam.updateProjectionMatrix();
+    cam.lookAt(cx, 0, cz);
     g.post.render(g.scene, cam, { time: 0 });
     document.title = 'SHOT_READY';
     return;
   }
-  if (name === 'menu') {
+  if (name === 'wasteland' || name === 'forest' || name === 'menuWasteland' || name === 'menuForest') {
+    // 新赛道的追尾视角 / 主菜单
+    const key = name.toLowerCase().includes('forest') ? 'forest' : 'wasteland';
+    const def = TRACKS[key];
+    if (g.event !== key) buildEvent(key);
+    g.settings.event = key;
+    g.settings.car = def.defaultCar;
+    g.race.setPlayerModel(def.defaultCar);
+    if (name.startsWith('menu')) {
+      g.toMenu();
+      g.hud.showOverlay('menu');
+      g.hud.syncMenu();
+      g.headless = false;
+      g.time = 20;
+      pose(0.05);
+    } else {
+      d.start('normal', { headless: false, event: key, car: def.defaultCar });
+      d.skipCountdown();
+      settle(name === 'forest' ? 22 : 26);
+      pose();
+    }
+  } else if (name === 'suv' || name === 'buggy' || name === 'dakar') {
+    // 越野车特写：右侧前上方 3/4 视角，荒野赛道上
+    d.start('normal', { autopilot: false, headless: false, event: 'wasteland', car: name });
+    settle(0.3);
+    present(0.016);
+    g.hud.showHud(false);
+    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), rx = -fz, rz = fx;
+    cam.up.set(0, 1, 0);
+    cam.fov = 40;
+    cam.updateProjectionMatrix();
+    cam.position.set(p.x + rx * 5.2 + fx * 4.2, p.y + 2.6, p.z + rz * 5.2 + fz * 4.2);
+    cam.lookAt(p.x, p.y + 0.9, p.z);
+  } else if (name === 'menu') {
     g.time = 20;
     pose(0.05);
   } else if (name === 'car') {

@@ -233,9 +233,21 @@ export class Effects {
       const wheels = [[car.x + fx * rearZ + rx * wx, car.z + fz * rearZ + rz * wx], [car.x + fx * rearZ - rx * wx, car.z + fz * rearZ - rz * wx]];
       let last = this.last.get(car);
       if (!last) { last = [null, null]; this.last.set(car, last); }
+      // 土路 / 碎石路：高速和侧滑时车后扬尘（荒野偏黄、森林偏灰）；胎痕只留在沥青上
+      const loose = race.track.surface !== 'asphalt';
+      const dc = race.track.surface === 'gravel' ? [0.56, 0.56, 0.54] : [0.68, 0.54, 0.34];
+      if (loose && car.onRoad) {
+        const spd = Math.abs(speed);
+        const pm = clamp((spd - 8) / 35, 0, 1) * 0.22 + clamp(spd / 60, 0, 1) * 0.2 + clamp((sp - 2) / 6, 0, 1) * 0.35;
+        if (Math.random() < pm) {
+          const p = wheels[Math.random() < 0.5 ? 0 : 1];
+          smoke.spawn(p[0], car.y + 0.15, p[1], car.vx * 0.6 + (Math.random() - 0.5) * 2, 0.7 + Math.random() * 1.2, car.vz * 0.6 + (Math.random() - 0.5) * 2,
+            { life: 1.4 + Math.random() * 0.8, size: 0.6, grow: 3.0, alpha: 0.24, r: dc[0], g: dc[1], b: dc[2], drag: 1.6, grav: 0.3 });
+        }
+      }
 
       // 铺装路面上的大侧滑：胎痕 + 白烟
-      if (car.onRoad && sp > 2.4) {
+      if (!loose && car.onRoad && sp > 2.4) {
         const k = clamp((sp - 2.4) / 6, 0, 1);
         for (let w = 0; w < 2; w++) {
           const p = wheels[w];

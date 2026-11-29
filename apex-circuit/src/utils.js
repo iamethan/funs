@@ -158,11 +158,17 @@ export function noiseNormalMap(size = 256, strength = 1.5, freq = 20, seed = 0) 
   return t;
 }
 
-// 草地：带干枯斑块与草叶噪点，在世界坐标里平铺
-export function grassTexture(aniso = 4) {
+// 草地 / 地面：带干枯斑块与草叶噪点，在世界坐标里平铺。variant：grass 绿草 / dry 干草 / moss 针叶林下
+export function grassTexture(aniso = 4, variant = 'grass') {
   const S = 512;
   const c = makeCanvas(S, S), ctx = c.getContext('2d');
   const img = ctx.createImageData(S, S), d = img.data;
+  const PAL = {
+    grass: { base: [58, 104, 36], varn: [34, 50, 18], speck: [26, 40, 14], dry: [128, 116, 62] },
+    dry: { base: [138, 118, 62], varn: [48, 40, 20], speck: [34, 28, 14], dry: [172, 146, 84] },
+    moss: { base: [56, 74, 40], varn: [26, 32, 16], speck: [18, 22, 12], dry: [92, 76, 46] },
+  }[variant] || null;
+  const P = PAL || { base: [58, 104, 36], varn: [34, 50, 18], speck: [26, 40, 14], dry: [128, 116, 62] };
   for (let y = 0; y < S; y++) {
     const v = y / S;
     for (let x = 0; x < S; x++) {
@@ -170,15 +176,113 @@ export function grassTexture(aniso = 4) {
       const g = fbm(u * 6, v * 6, 4, 6, 6);
       const n = valueNoise(u * 128, v * 128, 128, 128);
       const dry = smoothstep(0.6, 0.74, fbm(u * 3 + 7, v * 3 + 3, 3, 3, 3));
-      let r = lerp(58 + (g - 0.5) * 34 + (n - 0.5) * 26, 128, dry);
-      let gg = lerp(104 + (g - 0.5) * 50 + (n - 0.5) * 40, 116, dry);
-      let b = lerp(36 + (g - 0.5) * 18 + (n - 0.5) * 14, 62, dry);
       const i = (y * S + x) * 4;
-      d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = 255;
+      for (let k = 0; k < 3; k++) {
+        d[i + k] = lerp(P.base[k] + (g - 0.5) * P.varn[k] + (n - 0.5) * P.speck[k], P.dry[k], dry);
+      }
+      d[i + 3] = 255;
     }
   }
   ctx.putImageData(img, 0, 0);
   return texFromCanvas(c, { srgb: true, aniso });
+}
+
+// 土路：黄褐色，两条被压出来的车辙更深更平，边缘是浅色干土
+export function dirtTextures(aniso = 4) {
+  const S = 512;
+  const c = makeCanvas(S, S), ctx = c.getContext('2d');
+  const rc = makeCanvas(S, S), rctx = rc.getContext('2d');
+  const img = ctx.createImageData(S, S), d = img.data;
+  const rimg = rctx.createImageData(S, S), rd = rimg.data;
+  const rnd = mulberry32(11);
+  for (let y = 0; y < S; y++) {
+    const v = y / S;
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      const n1 = fbm(u * 6, v * 6, 4, 6, 6);
+      const n2 = valueNoise(u * 72, v * 72, 72, 72);
+      const grain = rnd();
+      let r = 134 + (n1 - 0.5) * 40 + (n2 - 0.5) * 22 + (grain - 0.5) * 26;
+      let g = 108 + (n1 - 0.5) * 32 + (n2 - 0.5) * 18 + (grain - 0.5) * 22;
+      let b = 76 + (n1 - 0.5) * 22 + (n2 - 0.5) * 12 + (grain - 0.5) * 16;
+      const t1 = Math.exp(-((u - 0.38) ** 2) / (2 * 0.05 ** 2)) + Math.exp(-((u - 0.62) ** 2) / (2 * 0.05 ** 2));
+      const rut = Math.min(1, t1) * (0.7 + 0.3 * n1);
+      r *= 1 - rut * 0.16; g *= 1 - rut * 0.19; b *= 1 - rut * 0.2;
+      const edge = smoothstep(0.36, 0.5, Math.abs(u - 0.5));
+      r += edge * 20; g += edge * 18; b += edge * 14;
+      let rough = 0.97 - rut * 0.07 + (n2 - 0.5) * 0.05;
+      const i = (y * S + x) * 4;
+      d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+      const rv = clamp(rough, 0, 1) * 255;
+      rd[i] = rv; rd[i + 1] = rv; rd[i + 2] = rv; rd[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  rctx.putImageData(rimg, 0, 0);
+  return {
+    map: texFromCanvas(c, { srgb: true, aniso, clampU: true }),
+    roughnessMap: texFromCanvas(rc, { aniso, clampU: true }),
+  };
+}
+
+// 碎石路：灰色石子，深浅不一，车辙略深，边缘带泥
+export function gravelTextures(aniso = 4) {
+  const S = 512;
+  const c = makeCanvas(S, S), ctx = c.getContext('2d');
+  const rc = makeCanvas(S, S), rctx = rc.getContext('2d');
+  const img = ctx.createImageData(S, S), d = img.data;
+  const rimg = rctx.createImageData(S, S), rd = rimg.data;
+  const rnd = mulberry32(23);
+  for (let y = 0; y < S; y++) {
+    const v = y / S;
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      const n1 = fbm(u * 5, v * 5, 3, 5, 5);
+      const grain = rnd();
+      let r = 136 + (n1 - 0.5) * 26 + (grain - 0.5) * 50;
+      let g = 134 + (n1 - 0.5) * 24 + (grain - 0.5) * 48;
+      let b = 128 + (n1 - 0.5) * 20 + (grain - 0.5) * 44;
+      if (grain > 0.9) { r += 34; g += 34; b += 32; }
+      else if (grain < 0.08) { r -= 36; g -= 36; b -= 34; }
+      const t1 = Math.exp(-((u - 0.4) ** 2) / (2 * 0.06 ** 2)) + Math.exp(-((u - 0.6) ** 2) / (2 * 0.06 ** 2));
+      const rut = Math.min(1, t1) * 0.8;
+      r *= 1 - rut * 0.12; g *= 1 - rut * 0.12; b *= 1 - rut * 0.12;
+      const edge = smoothstep(0.34, 0.5, Math.abs(u - 0.5));
+      r = lerp(r, 104, edge * 0.75); g = lerp(g, 92, edge * 0.75); b = lerp(b, 72, edge * 0.75);
+      const rough = 0.92 - rut * 0.08;
+      const i = (y * S + x) * 4;
+      d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+      const rv = rough * 255;
+      rd[i] = rv; rd[i + 1] = rv; rd[i + 2] = rv; rd[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  rctx.putImageData(rimg, 0, 0);
+  return {
+    map: texFromCanvas(c, { srgb: true, aniso, clampU: true }),
+    roughnessMap: texFromCanvas(rc, { aniso, clampU: true }),
+  };
+}
+
+// 释放一个 Group 里的全部几何体、材质和贴图（共享的只释放一次）
+export function disposeGroup(root) {
+  const geos = new Set(), mats = new Set(), texs = new Set();
+  root.traverse((o) => {
+    if (o.isInstancedMesh && o.dispose) o.dispose();
+    if (o.geometry) geos.add(o.geometry);
+    const m = o.material;
+    if (!m) return;
+    for (const mat of Array.isArray(m) ? m : [m]) {
+      mats.add(mat);
+      for (const k in mat) {
+        const v = mat[k];
+        if (v && v.isTexture) texs.add(v);
+      }
+    }
+  });
+  for (const t of texs) t.dispose();
+  for (const m of mats) m.dispose();
+  for (const g of geos) g.dispose();
 }
 
 // 红白相间的路肩，沿 v 重复
