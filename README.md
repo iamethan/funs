@@ -16,12 +16,12 @@
 ## 打开方式
 
 ```bash
-git clone https://gitee.com/coder-ethan/funs.git
+git clone https://github.com/iamethan/funs.git
 cd funs
 open apex-circuit/index.html      # macOS；其它系统在文件管理器里双击即可
 ```
 
-- 在 Gitee 网页上点开 `index.html` 看到的是源码，要运行请先 clone 到本地。
+- 在 GitHub 网页上点开 `index.html` 看到的是源码，要运行请先 clone 到本地。
 - 任意一个项目的文件夹都可以单独拷走，只要保持内部结构不变。
 - 需要浏览器支持 **WebGL 2**。已在 Chrome 上验证（`file://` 直接打开）；其它现代浏览器理论上可运行，未实测。
 - 两个游戏需要键盘和鼠标，`zombie-fps` 还需要浏览器支持 Pointer Lock。
