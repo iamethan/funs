@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>锋面雨的形成 · Three.js 天气演示</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div id="ui">
+    <header class="title">
+      <h1>锋面雨的形成</h1>
+      <p>Three.js 天气演示 · 冷暖空气相遇</p>
+    </header>
+
+    <div class="hints">拖动旋转 · 滚轮缩放 · 空格 播放 / 暂停 · ← → ±2 秒 · R 重播</div>
+
+    <div class="bar">
+      <section class="timeline">
+        <div class="ticks" id="ticks"></div>
+        <input id="scrub" type="range" min="0" max="1000" step="0.1" value="0" aria-label="演示进度">
+      </section>
+
+      <section class="controls">
+        <button id="play" class="btn primary">❚❚ 暂停</button>
+        <button id="reset" class="btn">↺ 重播</button>
+        <div class="segmented" id="speed">
+          <button data-speed="0.5">0.5×</button>
+          <button data-speed="1" class="active">1×</button>
+          <button data-speed="2">2×</button>
+          <button data-speed="4">4×</button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="loop" checked><span></span>循环</label>
+        <label class="toggle"><input type="checkbox" id="autocam" checked><span></span>自动镜头</label>
+        <button id="record" class="btn record">● 录制</button>
+        <span id="fps" class="fps"></span>
+      </section>
+    </div>
+  </div>
+
+  <div id="loading" class="overlay">
+    <div class="spinner"></div>
+    <div>正在加载…</div>
+  </div>
+
+  <div id="error" class="overlay hidden">
+    <div class="error-box">
+      <h2>无法启动 3D 场景</h2>
+      <p id="errorText"></p>
+    </div>
+  </div>
+
+  <!-- app.js 是构建产物：three.js r170 + OrbitControls + 应用代码，传统脚本，file:// 下可直接双击打开 -->
+  <script src="app.js"></script>
+</body>
+</html>

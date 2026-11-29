@@ -1,0 +1,65 @@
+[
+  {
+    "id": "everest",
+    "name": "珠穆朗玛峰",
+    "lat": 27.988,
+    "lon": 86.925,
+    "kind": "land",
+    "note": "8848 m",
+    "elev": 6240.0
+  },
+  {
+    "id": "challenger",
+    "name": "挑战者深渊",
+    "lat": 11.373,
+    "lon": 142.591,
+    "kind": "trench",
+    "note": "约 −10900 m",
+    "elev": -9176.0
+  },
+  {
+    "id": "puerto",
+    "name": "波多黎各海沟",
+    "lat": 19.72,
+    "lon": -66.5,
+    "kind": "trench",
+    "note": "约 −8400 m",
+    "elev": -7864.0
+  },
+  {
+    "id": "midridge",
+    "name": "中大西洋海岭",
+    "lat": 45.0,
+    "lon": -28.0,
+    "kind": "ridge",
+    "note": "洋中脊",
+    "elev": -2288.0
+  },
+  {
+    "id": "east_china_shelf",
+    "name": "东海大陆架",
+    "lat": 29.0,
+    "lon": 124.5,
+    "kind": "shelf",
+    "note": "大陆架",
+    "elev": -80.0
+  },
+  {
+    "id": "beringia",
+    "name": "白令陆桥",
+    "lat": 62.5,
+    "lon": -173.5,
+    "kind": "shelf",
+    "note": "冰期时的陆地通道",
+    "elev": -56.0
+  },
+  {
+    "id": "dogger",
+    "name": "多格滩（北海陆桥）",
+    "lat": 54.5,
+    "lon": 2.5,
+    "kind": "shelf",
+    "note": "冰期时的陆地",
+    "elev": -16.0
+  }
+]

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>地球海平面下降 · Three.js 3D 演示</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div id="ui">
+    <header class="title">
+      <h1>地球海平面下降</h1>
+      <p>Three.js 3D 演示 · 拖动旋转 · 滚轮缩放</p>
+    </header>
+
+    <aside class="panel">
+      <section class="readout">
+        <div class="label">当前海平面 <span id="dryBadge" class="badge">海洋已消失</span></div>
+        <div class="level"><span id="levelValue">0</span><span class="unit">m</span></div>
+        <div class="stage" id="stageName">现代</div>
+        <p class="stage-desc" id="stageDesc">正在加载…</p>
+        <div class="next" id="nextStage"></div>
+      </section>
+
+      <section class="timeline">
+        <div class="ticks" id="ticks"></div>
+        <input id="scrub" type="range" min="0" max="1000" step="0.1" value="0" aria-label="演示进度">
+      </section>
+
+      <section class="controls">
+        <div class="row">
+          <button id="play" class="btn primary">❚❚ 暂停</button>
+          <button id="reset" class="btn">↺ 重置</button>
+        </div>
+        <div class="row">
+          <div class="segmented" id="speed">
+            <button data-speed="0.5">0.5×</button>
+            <button data-speed="1" class="active">1×</button>
+            <button data-speed="2">2×</button>
+            <button data-speed="4">4×</button>
+          </div>
+        </div>
+        <div class="row toggles">
+          <label class="toggle"><input type="checkbox" id="loop" checked><span></span>循环播放</label>
+          <label class="toggle"><input type="checkbox" id="rotate" checked><span></span>自动旋转</label>
+        </div>
+      </section>
+
+      <section class="stats">
+        <div class="stat">
+          <div class="stat-head"><span>海洋覆盖</span><b><span id="oceanPct">70.3</span>%</b></div>
+          <div class="bar water"><i id="oceanBar"></i></div>
+        </div>
+        <div class="stat">
+          <div class="stat-head"><span>陆地</span><b><span id="landPct">29.7</span>%</b></div>
+          <div class="bar land"><i id="landBar"></i></div>
+        </div>
+        <div class="stat">
+          <div class="stat-head"><span>新露出的海底</span><b><span id="exposedPct">0.0</span>%</b></div>
+          <div class="bar exposed"><i id="exposedBar"></i></div>
+        </div>
+      </section>
+
+      <section class="chart">
+        <div class="section-title">面积 – 高程曲线</div>
+        <canvas id="hypoChart" width="620" height="260"></canvas>
+      </section>
+
+      <section class="legend">
+        <div class="section-title">海床高程（露出水面后的着色）</div>
+        <div class="gradient"></div>
+        <div class="scale"><span>0</span><span>−200</span><span>−1000</span><span>−3000</span><span>−6000</span><span>−11000 m</span></div>
+      </section>
+
+      <footer class="foot">
+        <span>地形 / 测深：ETOPO1 · 垂直比例已夸张</span>
+        <span id="fps"></span>
+      </footer>
+    </aside>
+
+    <div id="markers" class="markers"></div>
+    <div class="hints">空格 播放 / 暂停 · ← → 微调 · R 重置</div>
+  </div>
+
+  <div id="loading" class="overlay">
+    <div class="spinner"></div>
+    <div id="loadingText">正在加载…</div>
+  </div>
+
+  <div id="error" class="overlay hidden">
+    <div class="error-box">
+      <h2>无法启动 3D 场景</h2>
+      <p id="errorText"></p>
+    </div>
+  </div>
+
+  <!-- textures.js 由 tools/embed_textures.py 生成，贴图以 data URL 内嵌，file:// 下也能直接用 -->
+  <script src="textures.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

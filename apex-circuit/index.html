@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>极速环道 · Three.js 写实 PBR 圈速赛</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <!-- ================= HUD ================= -->
+  <div id="hud" class="hidden">
+    <div class="hud-tl">
+      <div class="pos-box"><span class="label">名次</span><b id="posBig">6</b><span class="pos-total">/ 6</span></div>
+      <div class="lap-box">
+        <div class="lap-line"><span class="label">圈</span><b id="lapNum">1</b><span class="muted">/ 3</span></div>
+        <div class="time-row"><span class="label">本圈</span><b id="lapCur">0:00.00</b></div>
+        <div class="time-row"><span class="label">上圈</span><b id="lapLast">--:--.--</b></div>
+        <div class="time-row best"><span class="label">最快</span><b id="lapBest">--:--.--</b></div>
+      </div>
+    </div>
+
+    <div class="hud-tc">
+      <div id="startLights"><i></i><i></i><i></i><i></i><i></i></div>
+      <div id="announce"></div>
+      <div id="wrongWay" class="hidden">逆行！</div>
+    </div>
+
+    <div class="hud-tr">
+      <canvas id="minimap" width="190" height="190"></canvas>
+    </div>
+
+    <div class="hud-bl">
+      <div class="nitro"><span class="label">氮气</span><div class="nitro-track"><i id="nitroBar"></i></div><span class="key">Shift</span></div>
+      <div id="standings"></div>
+    </div>
+
+    <div class="hud-br">
+      <canvas id="tach" width="260" height="260"></canvas>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <!-- ================= 主菜单 ================= -->
+  <div id="menu" class="overlay">
+    <div class="menu-wrap">
+      <div class="menu-left">
+        <div class="title-block">
+          <h1>极速环道</h1>
+          <p class="sub">APEX CIRCUIT · Three.js 写实 PBR 圈速赛</p>
+        </div>
+        <section class="panel">
+          <h2>比赛 · 3 圈 · 5 位 AI 对手</h2>
+          <div class="seg" id="diffSeg"></div>
+          <p class="seg-desc" id="diffDesc"></p>
+          <button id="btnStart" class="btn primary big">开始比赛</button>
+          <div class="best" id="bestRecord"></div>
+          <div class="menu-links">
+            <button id="btnMenuSettings" class="btn">设置</button>
+          </div>
+        </section>
+      </div>
+      <section class="panel menu-right">
+        <h2>操作</h2>
+        <table class="keys-table">
+          <tr><td><b>W / ↑</b></td><td>油门</td><td><b>S / ↓</b></td><td>刹车 / 倒车</td></tr>
+          <tr><td><b>A D / ← →</b></td><td>转向</td><td><b>Shift</b></td><td>氮气</td></tr>
+          <tr><td><b>Space</b></td><td>手刹漂移</td><td><b>C</b></td><td>切换视角</td></tr>
+          <tr><td><b>R</b></td><td>复位到赛道</td><td><b>M</b></td><td>静音</td></tr>
+          <tr><td><b>Esc</b></td><td>暂停</td><td></td><td></td></tr>
+        </table>
+        <h2>提示</h2>
+        <ul class="tips">
+          <li>你从第 6 位发车，三圈内往前超。弯前刹车、弯心贴路肩、出弯给油。</li>
+          <li>按住 Space 手刹漂移，或跟在前车尾流里，都能给氮气充能。</li>
+          <li>冲出路面到草地上会严重减速；撞护栏会掉速并打乱节奏。</li>
+          <li>走线越干净、用氮气越果断，圈速越接近极限。</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+
+  <!-- ================= 暂停 ================= -->
+  <div id="pause" class="overlay hidden">
+    <div class="dialog">
+      <h2>已暂停</h2>
+      <p class="muted" id="pauseInfo"></p>
+      <button id="btnResume" class="btn primary big">继续比赛</button>
+      <div class="row-btns">
+        <button id="btnPauseSettings" class="btn">设置</button>
+        <button id="btnRestart" class="btn">重新开始</button>
+        <button id="btnToMenu" class="btn">主菜单</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 设置 ================= -->
+  <div id="settings" class="overlay hidden">
+    <div class="dialog wide">
+      <h2>设置</h2>
+      <div class="settings-grid">
+        <label>画质<select id="setQuality"></select></label>
+        <label>镜头<select id="setCamera"></select></label>
+        <label>主音量 <output id="setMasterVal">80%</output><input type="range" id="setMaster" min="0" max="1" step="0.05"></label>
+        <label>音效 <output id="setSfxVal">100%</output><input type="range" id="setSfx" min="0" max="1" step="0.05"></label>
+        <label class="check"><input type="checkbox" id="setAutoQ"> 帧率不足时自动降低画质</label>
+      </div>
+      <button id="btnSettingsBack" class="btn primary">返回</button>
+    </div>
+  </div>
+
+  <!-- ================= 结算 ================= -->
+  <div id="results" class="overlay hidden">
+    <div class="dialog wide results">
+      <h1 id="resTitle">第 2 名</h1>
+      <p class="sub" id="resSub"></p>
+      <div class="results-grid">
+        <section>
+          <div class="stats-grid" id="resStats"></div>
+          <div class="laps" id="resLaps"></div>
+        </section>
+        <section>
+          <h3>车手榜</h3>
+          <div id="resStandings"></div>
+        </section>
+      </div>
+      <div class="row-btns">
+        <button id="btnAgain" class="btn primary big">再来一局</button>
+        <button id="btnOverMenu" class="btn">主菜单</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading" class="overlay">
+    <div class="spinner"></div>
+    <div>正在铺设赛道…</div>
+  </div>
+
+  <div id="error" class="overlay hidden">
+    <div class="dialog">
+      <h2>无法启动 3D 场景</h2>
+      <p id="errorText" class="muted"></p>
+      <p class="muted">请使用支持 WebGL 2 的现代浏览器（Chrome / Edge / Firefox / Safari）打开，并确认 <code>app.js</code> 与 <code>index.html</code> 在同一目录。</p>
+    </div>
+  </div>
+
+  <pre id="autotest-result" class="hidden"></pre>
+
+  <!-- 构建产物：three.js r170 + 游戏代码，传统脚本，file:// 下双击即可打开 -->
+  <script src="app.js"></script>
+</body>
+</html>

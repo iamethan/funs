@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>尸潮之夜 · Three.js 第一人称打僵尸</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <!-- ================= HUD ================= -->
+  <div id="hud" class="hidden">
+    <div id="vignette"></div>
+    <div id="dmg-vignette"></div>
+    <div id="acid-flash"></div>
+    <div id="white-flash"></div>
+    <div id="scope" class="hidden"><div class="scope-ring"></div><i class="h"></i><i class="v"></i></div>
+
+    <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i>
+      <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div id="dmg-dir"></div>
+    <div id="dmg-nums"></div>
+
+    <div class="hud-tl">
+      <div class="row"><span class="label">得分</span><b id="score">0</b></div>
+      <div class="row points"><span class="label">点数</span><b id="points">0</b></div>
+      <div id="combo" class="hidden"><b id="comboMult">×1</b><div class="combo-bar"><i id="comboBar"></i></div></div>
+      <div id="buffs"></div>
+    </div>
+
+    <div class="hud-tc">
+      <div class="wave-head"><span id="waveLabel">第 1 波</span><span id="waveMode" class="mode">无尽 · 普通</span></div>
+      <div class="wave-bar"><i id="waveBar"></i></div>
+      <div id="waveRemaining" class="remaining">剩余 0</div>
+      <div id="bossBar" class="hidden"><span id="bossName">尸王</span><div class="boss-hp"><i id="bossHp"></i></div></div>
+    </div>
+
+    <div class="hud-tr">
+      <canvas id="radar" width="150" height="150"></canvas>
+      <div id="fps">-- FPS</div>
+    </div>
+
+    <div class="hud-bl">
+      <div class="bar health"><em>生命</em><div class="track"><i id="healthBar"></i></div><span id="healthText">100</span></div>
+      <div class="bar armor"><em>护甲</em><div class="track"><i id="armorBar"></i></div><span id="armorText">0</span></div>
+      <div class="bar stamina"><em>体力</em><div class="track"><i id="staminaBar"></i></div></div>
+      <div class="keys"><span><b>1–6 / 滚轮</b> 切枪</span><span><b>Q</b> 军刀</span><span><b>G</b> 手雷 ×<b id="grenades">3</b></span><span><b>F</b> 手电</span><span><b>Shift</b> 冲刺</span></div>
+    </div>
+
+    <div class="hud-br">
+      <div id="weaponName">M1911 手枪</div>
+      <div class="ammo"><b id="ammoMag">12</b><span class="slash">/</span><span id="ammoReserve">96</span></div>
+      <div class="reload-bar hidden" id="reloadBar"><i id="reloadFill"></i></div>
+      <div id="reloadHint" class="hint hidden">按 R 换弹</div>
+      <div id="weaponSlots"></div>
+    </div>
+
+  </div>
+
+  <!-- 即时消息：独立于 HUD，菜单/商店打开时也能看到 -->
+  <div id="announce"></div>
+  <div id="toasts"></div>
+  <div id="killfeed" class="hidden"></div>
+
+  <!-- ================= 主菜单 ================= -->
+  <div id="menu" class="overlay">
+    <div class="menu-wrap">
+      <h1>尸潮之夜</h1>
+      <p class="sub">Three.js 第一人称 · 守住哨站，一波接一波地活下去</p>
+      <div class="menu-grid">
+        <section class="panel">
+          <h2>模式</h2>
+          <div class="seg" id="modeSeg"></div>
+          <p class="seg-desc" id="modeDesc"></p>
+          <h2>难度</h2>
+          <div class="seg" id="diffSeg"></div>
+          <button id="btnStart" class="btn primary big">开始游戏</button>
+          <div class="best" id="bestRecord"></div>
+          <div class="menu-links">
+            <button id="btnMenuSettings" class="btn">设置</button>
+          </div>
+        </section>
+        <section class="panel">
+          <h2>操作</h2>
+          <table class="keys-table">
+            <tr><td><b>W A S D</b></td><td>移动</td><td><b>鼠标</b></td><td>视角</td></tr>
+            <tr><td><b>左键</b></td><td>开火</td><td><b>右键</b></td><td>开镜</td></tr>
+            <tr><td><b>R</b></td><td>换弹</td><td><b>1 – 6 / 滚轮</b></td><td>切换武器（小键盘可用，未拥有的枪需在商店购买）</td></tr>
+            <tr><td><b>Shift</b></td><td>冲刺</td><td><b>Space</b></td><td>跳跃（躲冲击波）</td></tr>
+            <tr><td><b>Q</b></td><td>军刀</td><td><b>G</b></td><td>手雷</td></tr>
+            <tr><td><b>F</b></td><td>手电筒</td><td><b>M</b></td><td>静音</td></tr>
+            <tr><td><b>Esc</b></td><td>暂停</td><td><b>Enter</b></td><td>商店里开始下一波</td></tr>
+          </table>
+          <h2>提示</h2>
+          <ul class="tips">
+            <li>击杀得分，波次之间在商店买枪、升级和天赋。</li>
+            <li>红色油桶可以打爆，连锁爆炸能清一片。</li>
+            <li>尖啸者会给僵尸加速并召唤疾行者，优先击杀。</li>
+            <li>暴君冲撞撞墙后会眩晕 5 秒，此时伤害 ×2。</li>
+            <li>尸王的冲击波贴地扩散，跳起来就能躲开。</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 暂停 ================= -->
+  <div id="pause" class="overlay hidden">
+    <div class="dialog">
+      <h2>已暂停</h2>
+      <p class="muted">第 <span id="pauseWave">1</span> 波 · 得分 <span id="pauseScore">0</span></p>
+      <button id="btnResume" class="btn primary big">继续游戏</button>
+      <div class="row-btns">
+        <button id="btnPauseSettings" class="btn">设置</button>
+        <button id="btnRestart" class="btn">重新开始</button>
+        <button id="btnToMenu" class="btn">主菜单</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 设置 ================= -->
+  <div id="settings" class="overlay hidden">
+    <div class="dialog wide">
+      <h2>设置</h2>
+      <div class="settings-grid">
+        <label>鼠标灵敏度 <output id="setSensVal">1.0</output><input type="range" id="setSens" min="0.2" max="3" step="0.1"></label>
+        <label>画质<select id="setQuality"></select></label>
+        <label>主音量 <output id="setMasterVal">80%</output><input type="range" id="setMaster" min="0" max="1" step="0.05"></label>
+        <label>音效 <output id="setSfxVal">100%</output><input type="range" id="setSfx" min="0" max="1" step="0.05"></label>
+        <label>音乐 <output id="setMusicVal">50%</output><input type="range" id="setMusic" min="0" max="1" step="0.05"></label>
+        <label class="check"><input type="checkbox" id="setDmgNums"> 显示伤害数字</label>
+        <label class="check"><input type="checkbox" id="setAutoQ"> 帧率不足时自动降低画质</label>
+      </div>
+      <button id="btnSettingsBack" class="btn primary">返回</button>
+    </div>
+  </div>
+
+  <!-- ================= 商店 ================= -->
+  <div id="shop" class="overlay hidden">
+    <div class="shop-wrap">
+      <header>
+        <div><h2>整备阶段</h2><span id="shopWave"></span></div>
+        <div class="shop-points">点数 <b id="shopPoints">0</b></div>
+      </header>
+      <div class="shop-grid">
+        <section class="shop-col" id="shopWeapons"></section>
+        <section class="shop-col" id="shopSupplies"></section>
+        <section class="shop-col" id="shopPerks"></section>
+      </div>
+      <footer>
+        <span class="muted">击杀僵尸、爆头和连杀都能获得更多点数</span>
+        <button id="btnNextWave" class="btn primary big">开始下一波（Enter）</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ================= 结算 ================= -->
+  <div id="gameover" class="overlay hidden">
+    <div class="dialog wide">
+      <h1 id="overTitle">你被尸潮淹没了</h1>
+      <p class="sub" id="overSub"></p>
+      <div class="stats-grid" id="overStats"></div>
+      <div class="row-btns">
+        <button id="btnAgain" class="btn primary big">再来一局</button>
+        <button id="btnContinueEndless" class="btn big hidden">继续无尽模式</button>
+        <button id="btnOverMenu" class="btn">主菜单</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading" class="overlay">
+    <div class="spinner"></div>
+    <div>正在生成哨站…</div>
+  </div>
+
+  <div id="error" class="overlay hidden">
+    <div class="dialog">
+      <h2>无法启动 3D 场景</h2>
+      <p id="errorText" class="muted"></p>
+      <p class="muted">请使用支持 WebGL 2 的现代浏览器（Chrome / Edge / Firefox / Safari）打开，并确认 <code>app.js</code> 与 <code>index.html</code> 在同一目录。</p>
+    </div>
+  </div>
+
+  <pre id="autotest-result" class="hidden"></pre>
+
+  <!-- 构建产物：three.js r170 + 游戏代码，传统脚本，file:// 下双击即可打开 -->
+  <script src="app.js"></script>
+</body>
+</html>
