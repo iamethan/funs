@@ -1,8 +1,9 @@
 // 小屋：墙体 + 两坡屋顶，屋脊沿 z，风从 -x 的迎风坡刮过。屋顶是逐块实例化的瓦片，每块有自己的起飏等级，
-// 超过后被掀飞、翻滚、落地躺平，风停后归位；烟囱帽、窗户玻璃、栅栏木条同理。另有一台三杯风速计。
+// 超过后被掀飞、翻滚、落地躺平，风停后归位；烟囱帽、窗户玻璃、栅栏木条同理。旁边另有一台三杯风速计（instruments.js）。
 import * as THREE from 'three';
 import { LAYOUT, STAGE } from './config.js';
-import { rng, clamp, smoothstep, damp, makeFlyer, stepFlyer } from './util.js';
+import { rng, smoothstep, makeFlyer, stepFlyer } from './util.js';
+import { createAnemometer } from './instruments.js';
 
 const ROWS = 9;
 const COLS = 13;
@@ -218,43 +219,8 @@ export function createCabin(scene, ctx) {
   let picketsGone = 0;
   let picketTimer = 0;
 
-  // ---------- 风速计 ----------
-  const metalMat = new THREE.MeshStandardMaterial({ color: 0xcfd4da, roughness: 0.35, metalness: 0.7 });
-  const cupMat = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.4, metalness: 0.15, side: THREE.DoubleSide });
-  const anemo = new THREE.Group();
-  anemo.position.set(LAYOUT.anemometer[0], 0, LAYOUT.anemometer[1]);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 3.6, 8), metalMat);
-  mast.position.y = 1.8;
-  mast.castShadow = true;
-  const hub = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), metalMat);
-  hub.position.y = 3.6;
-  const rotor = new THREE.Group();
-  rotor.position.y = 3.6;
-  const armGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.4, 6);
-  const cupGeo = new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI);
-  for (let k = 0; k < 3; k++) {
-    const arm = new THREE.Group();
-    arm.rotation.y = (k * Math.PI * 2) / 3;
-    const rod = new THREE.Mesh(armGeo, metalMat);
-    rod.rotation.z = Math.PI / 2;
-    rod.position.x = 0.2;
-    rod.castShadow = true;
-    const cup = new THREE.Mesh(cupGeo, cupMat);
-    cup.position.x = 0.42;
-    cup.rotation.y = Math.PI / 2;
-    cup.castShadow = true;
-    arm.add(rod, cup);
-    rotor.add(arm);
-  }
-  const blur = new THREE.Mesh(
-    new THREE.CircleGeometry(0.58, 24),
-    new THREE.MeshBasicMaterial({ color: 0xf0f0f0, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
-  );
-  blur.rotation.x = -Math.PI / 2;
-  blur.position.y = 3.6;
-  anemo.add(mast, hub, rotor, blur);
-  scene.add(anemo);
-  let omega = 0;
+  // ---------- 风速计（和城市场景共用，见 instruments.js） ----------
+  const anemo = createAnemometer(scene, [LAYOUT.anemometer[0], 0, LAYOUT.anemometer[1]]);
 
   // ---------- 更新 ----------
   const tmpM = new THREE.Matrix4();
@@ -372,10 +338,8 @@ export function createCabin(scene, ctx) {
     }
     picketMesh.instanceMatrix.needsUpdate = true;
 
-    // 风速计：转速趋近风速，带起动 / 停转的滞后
-    omega = damp(omega, Math.min(speed * 1.3, 80), 1.2, dt);
-    rotor.rotation.y += omega * dt;
-    blur.material.opacity = clamp((omega - 28) / 40, 0, 0.35);
+    // 风速计
+    anemo.update(dt, speed);
   }
 
   return {
@@ -388,7 +352,7 @@ export function createCabin(scene, ctx) {
       windowsBroken: windows.filter((w) => w.broken).length,
       windowsTotal: windows.length,
       picketsGone,
-      anemOmega: +omega.toFixed(2),
+      anemOmega: +anemo.omega.toFixed(2),
     }),
   };
 }

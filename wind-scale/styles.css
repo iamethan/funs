@@ -167,6 +167,40 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 3px sol
 .btn.record.on { background: rgba(255, 80, 80, 0.2); border-color: rgba(255, 107, 107, 0.6); }
 .btn[hidden] { display: none; }
 
+/* 场景切换：分段按钮 */
+.seg {
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+}
+.segbtn {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.segbtn:hover { color: var(--text); }
+.segbtn.on { background: rgba(76, 201, 240, 0.28); color: #fff; font-weight: 600; }
+.scene-name {
+  position: absolute;
+  right: 24px;
+  top: 46px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  pointer-events: none;
+}
+
 .fps {
   margin-left: auto;
   font-size: 11px;

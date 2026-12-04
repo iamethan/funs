@@ -2,10 +2,9 @@
 // 所以主干微弯、末级枝条大幅摆动；末级枝条超过阈值会折断飞走，整棵树超过阈值会连根拔起倒下。
 // 草：实例化叶片，弯曲和行波都在顶点着色器里算。
 import * as THREE from 'three';
-import { LAYOUT, STAGE, COUNTS } from './config.js';
+import { STAGE, COUNTS } from './config.js';
 import { grassVert, grassFrag } from './shaders.js';
 import { rng, clamp, lerp, smoothstep, Spring, stepFlyer, makeFlyer, wobble, vnoise } from './util.js';
-import { terrainHeight } from './world.js';
 
 const IDQ = new THREE.Quaternion();
 const X_AXIS = new THREE.Vector3(1, 0, 0);
@@ -13,7 +12,9 @@ const X_AXIS = new THREE.Vector3(1, 0, 0);
 const Q_TO_FLY = new THREE.Quaternion().setFromAxisAngle(X_AXIS, -Math.PI / 2);
 const Q_FROM_FLY = Q_TO_FLY.clone().invert();
 
-export function createVegetation(scene, ctx) {
+// 树的数据和草的范围都由场景传入（乡村和城市共用这一份代码）；grass 为 null 时不建草。
+// root 是场景的 Group（buildTree 里有个顺着树干往上走的局部变量叫 parent，所以这里不叫 parent）
+export function createVegetation(root, ctx, { trees: treeSpecs, grass }) {
   const rand = rng(42);
   const barkMat = new THREE.MeshStandardMaterial({ color: 0x6e4f33, roughness: 0.95 });
   const rootMat = new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 1 });
@@ -60,7 +61,7 @@ export function createVegetation(scene, ctx) {
     const [x, z] = spec.pos;
     const group = new THREE.Group();
     group.position.set(x, 0, z);
-    scene.add(group);
+    root.add(group);
     const fallPivot = new THREE.Group();
     group.add(fallPivot);
     const flex = spec.flexibility;
@@ -168,7 +169,7 @@ export function createVegetation(scene, ctx) {
     };
   }
 
-  const trees = LAYOUT.trees.map((spec, i) => buildTree(spec, i));
+  const trees = treeSpecs.map((spec, i) => buildTree(spec, i));
   const crown = new THREE.Vector3();
   const e = new THREE.Euler();
   const q = new THREE.Quaternion();
@@ -189,7 +190,7 @@ export function createVegetation(scene, ctx) {
             tw.pivot.updateWorldMatrix(true, false);
             tw.pivot.getWorldQuaternion(tw.worldQuat);
             tw.pivot.getWorldPosition(v);
-            scene.attach(tw.pivot);
+            root.attach(tw.pivot);
             tw.flyer = makeFlyer(
               v,
               tw.worldQuat.clone().multiply(Q_TO_FLY),
@@ -265,63 +266,71 @@ export function createVegetation(scene, ctx) {
   }
 
   // ---------- 草 ----------
-  const NG = COUNTS.grass;
-  const blade = new THREE.PlaneGeometry(1, 1, 1, 3);
-  blade.translate(0, 0.5, 0);
-  const gOffset = new Float32Array(NG * 3);
-  const gRot = new Float32Array(NG * 2);
-  const gParams = new Float32Array(NG * 3);
-  const [cx, cz] = LAYOUT.cabin;
-  const avoid = (x, z) =>
-    (Math.abs(x - cx) < 3.4 && Math.abs(z - cz) < 4.2) ||
-    Math.hypot(x - LAYOUT.flagpole[0], z - LAYOUT.flagpole[1]) < 0.6 ||
-    Math.hypot(x - LAYOUT.anemometer[0], z - LAYOUT.anemometer[1]) < 0.4;
-  for (let i = 0; i < NG; i++) {
-    let x;
-    let z;
-    do {
-      x = -40 + rand() * 80;
-      z = -24 + rand() * 54;
-    } while (avoid(x, z));
-    gOffset[i * 3] = x;
-    gOffset[i * 3 + 1] = terrainHeight(x, z);
-    gOffset[i * 3 + 2] = z;
-    const a = rand() * Math.PI * 2;
-    gRot[i * 2] = Math.cos(a);
-    gRot[i * 2 + 1] = Math.sin(a);
-    gParams[i * 3] = 0.26 + rand() * 0.4;
-    gParams[i * 3 + 1] = rand() * 10;
-    gParams[i * 3 + 2] = rand();
+  // grass 为 null 时不建草（城市里没有草地）。extent 是撒草的范围 [x0, x1, z0, z1]，keepOuts 是要避开的位置
+  // （[x, z, 半径] 的圆，或 { box: [x, z, 半宽, 半深] } 的方块），heightFn 给出地面的高度
+  let grassUniforms = null;
+  if (grass) {
+    const { extent, keepOuts, heightFn } = grass;
+    const NG = COUNTS.grass;
+    const blade = new THREE.PlaneGeometry(1, 1, 1, 3);
+    blade.translate(0, 0.5, 0);
+    const gOffset = new Float32Array(NG * 3);
+    const gRot = new Float32Array(NG * 2);
+    const gParams = new Float32Array(NG * 3);
+    const avoid = (x, z) =>
+      keepOuts.some((k) =>
+        k.box
+          ? Math.abs(x - k.box[0]) < k.box[2] && Math.abs(z - k.box[1]) < k.box[3]
+          : Math.hypot(x - k[0], z - k[1]) < k[2],
+      );
+    for (let i = 0; i < NG; i++) {
+      let x;
+      let z;
+      do {
+        x = extent[0] + rand() * (extent[1] - extent[0]);
+        z = extent[2] + rand() * (extent[3] - extent[2]);
+      } while (avoid(x, z));
+      gOffset[i * 3] = x;
+      gOffset[i * 3 + 1] = heightFn(x, z);
+      gOffset[i * 3 + 2] = z;
+      const a = rand() * Math.PI * 2;
+      gRot[i * 2] = Math.cos(a);
+      gRot[i * 2 + 1] = Math.sin(a);
+      gParams[i * 3] = 0.26 + rand() * 0.4;
+      gParams[i * 3 + 1] = rand() * 10;
+      gParams[i * 3 + 2] = rand();
+    }
+    const grassGeo = new THREE.InstancedBufferGeometry();
+    grassGeo.index = blade.index;
+    grassGeo.setAttribute('position', blade.attributes.position);
+    grassGeo.setAttribute('uv', blade.attributes.uv);
+    grassGeo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(gOffset, 3));
+    grassGeo.setAttribute('aRot', new THREE.InstancedBufferAttribute(gRot, 2));
+    grassGeo.setAttribute('aParams', new THREE.InstancedBufferAttribute(gParams, 3));
+    grassGeo.instanceCount = NG;
+    grassUniforms = {
+      uTime: { value: 0 },
+      uWind: { value: 0 },
+      uWave: { value: 1.5 },
+      uLight: { value: 1 },
+      uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+    };
+    const grassMesh = new THREE.Mesh(
+      grassGeo,
+      new THREE.ShaderMaterial({
+        uniforms: grassUniforms,
+        vertexShader: grassVert,
+        fragmentShader: grassFrag,
+        side: THREE.DoubleSide,
+      }),
+    );
+    grassMesh.frustumCulled = false;
+    root.add(grassMesh);
   }
-  const grassGeo = new THREE.InstancedBufferGeometry();
-  grassGeo.index = blade.index;
-  grassGeo.setAttribute('position', blade.attributes.position);
-  grassGeo.setAttribute('uv', blade.attributes.uv);
-  grassGeo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(gOffset, 3));
-  grassGeo.setAttribute('aRot', new THREE.InstancedBufferAttribute(gRot, 2));
-  grassGeo.setAttribute('aParams', new THREE.InstancedBufferAttribute(gParams, 3));
-  grassGeo.instanceCount = NG;
-  const grassUniforms = {
-    uTime: { value: 0 },
-    uWind: { value: 0 },
-    uWave: { value: 1.5 },
-    uLight: { value: 1 },
-    uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-  };
-  const grass = new THREE.Mesh(
-    grassGeo,
-    new THREE.ShaderMaterial({
-      uniforms: grassUniforms,
-      vertexShader: grassVert,
-      fragmentShader: grassFrag,
-      side: THREE.DoubleSide,
-    }),
-  );
-  grass.frustumCulled = false;
-  scene.add(grass);
 
   function update(dt, wind, t, env) {
     updateTrees(dt, wind, t);
+    if (!grassUniforms) return;
     const speed = wind.state.speed;
     grassUniforms.uTime.value = t;
     grassUniforms.uWind.value = clamp(speed / 20, 0, 1.5);
@@ -334,5 +343,5 @@ export function createVegetation(scene, ctx) {
     return trees.map((tree) => tree.state);
   }
 
-  return { update, states, trees, setSunDir: (d) => grassUniforms.uSunDir.value.copy(d) };
+  return { update, states, trees, setSunDir: (d) => grassUniforms && grassUniforms.uSunDir.value.copy(d) };
 }

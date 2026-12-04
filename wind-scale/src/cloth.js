@@ -8,13 +8,14 @@ import { clamp, rng } from './util.js';
 const GRAVITY = -9.8;
 const AMAX = 700; // 单个粒子的加速度上限（m/s²），防止 17 级风把布料炸开
 
-export function createCloth(scene) {
+// x、z 是旗杆的位置（默认用乡村的 LAYOUT.flagpole）；旗面向 +x 展开，风也是 +x
+export function createCloth(parent, { x, z } = {}) {
   const { w, h, nx, ny, iterations, damping } = CLOTH;
   const sx = w / (nx - 1);
   const sy = h / (ny - 1);
   const N = nx * ny;
-  const px = LAYOUT.flagpole[0];
-  const pz = LAYOUT.flagpole[1];
+  const px = x ?? LAYOUT.flagpole[0];
+  const pz = z ?? LAYOUT.flagpole[1];
   const poleR = 0.07;
   const topY = CLOTH.poleH - 0.2;
   const cellArea = sx * sy; // 每个粒子摊到的布面面积
@@ -102,7 +103,7 @@ export function createCloth(scene) {
   );
   mesh.castShadow = true;
   mesh.frustumCulled = false;
-  scene.add(mesh);
+  parent.add(mesh);
 
   // ---------- 旗杆 ----------
   const pole = new THREE.Mesh(
@@ -111,7 +112,7 @@ export function createCloth(scene) {
   );
   pole.position.set(px, CLOTH.poleH / 2, pz);
   pole.castShadow = true;
-  scene.add(pole);
+  parent.add(pole);
   const base = new THREE.Mesh(
     new THREE.CylinderGeometry(0.35, 0.45, 0.5, 12),
     new THREE.MeshStandardMaterial({ color: 0xa9a9a3, roughness: 0.95 }),
@@ -119,13 +120,13 @@ export function createCloth(scene) {
   base.position.set(px, 0.25, pz);
   base.castShadow = true;
   base.receiveShadow = true;
-  scene.add(base);
+  parent.add(base);
   const finial = new THREE.Mesh(
     new THREE.SphereGeometry(0.11, 12, 10),
     new THREE.MeshStandardMaterial({ color: 0xf1c40f, roughness: 0.3, metalness: 0.8 }),
   );
   finial.position.set(px, CLOTH.poleH + 0.08, pz);
-  scene.add(finial);
+  parent.add(finial);
 
   // ---------- 模拟 ----------
   const wv = new THREE.Vector3();

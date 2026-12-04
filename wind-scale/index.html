@@ -16,6 +16,7 @@
     </header>
 
     <div class="hints">拖动旋转 · 滚轮缩放 · ← → 调整风力 · 空格 自动演示</div>
+    <div class="scene-name" id="sceneName">乡村场景</div>
 
     <div class="bar">
       <section class="readout">
@@ -38,6 +39,10 @@
       </section>
 
       <section class="controls">
+        <div class="seg" id="sceneSeg" role="group" aria-label="场景">
+          <button id="sceneCountry" class="segbtn on" data-scene="country" title="乡村场景">乡村</button>
+          <button id="sceneCity" class="segbtn" data-scene="city" title="城市场景">城市</button>
+        </div>
         <button id="auto" class="btn primary">▶ 自动演示</button>
         <button id="sound" class="btn">🔇 风声：关</button>
         <button id="record" class="btn record">● 录制</button>

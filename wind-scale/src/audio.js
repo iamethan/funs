@@ -1,5 +1,6 @@
 // 风声：白噪声 → 低频带通"呼呼" + 高频带通"啸叫"（强风以上才有）→ 低通 → 压缩器。
-// 音量、频率随级别和阵风调制；闪电后延迟一声雷（低通噪声爆发）。全部程序化合成，没有音频文件。
+// 音量、频率随级别和阵风调制；闪电后延迟一声雷（低通噪声爆发）；城市场景还有几种一次性音效（警报、金属倒地、玻璃碎、撞击）。
+// 全部程序化合成，没有音频文件。
 import { smoothstep } from './util.js';
 
 export function createWindAudio() {
@@ -108,10 +109,77 @@ export function createWindAudio() {
     src.stop(t0 + 3.3);
   }
 
+  // ---------- 一次性音效（城市场景用）----------
+  // alarm 汽车警报、clank 金属倒地、glass 玻璃碎、thud 沉闷的撞击。每种带冷却：几十个物体同时倒地时只响一声，不糊成一片
+  const lastPlay = {};
+  const SFX_COOLDOWN = { clank: 0.1, glass: 0.18, thud: 0.3, alarm: 0.08 };
+
+  // 一个带包络的增益节点：attack 秒升到 peak，再 decay 秒衰减完
+  function envelope(t0, peak, attack, decay) {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(peak, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + attack + decay);
+    g.connect(comp);
+    return g;
+  }
+
+  function noiseBurst(t0, type, freq, q, peak, attack, decay, freqEnd) {
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(freq, t0);
+    if (freqEnd) f.frequency.exponentialRampToValueAtTime(freqEnd, t0 + attack + decay);
+    f.Q.value = q;
+    src.connect(f);
+    f.connect(envelope(t0, peak, attack, decay));
+    src.start(t0, Math.random() * 1.5);
+    src.stop(t0 + attack + decay + 0.05);
+  }
+
+  function tone(t0, type, freq, peak, attack, decay, freqEnd) {
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (freqEnd) osc.frequency.exponentialRampToValueAtTime(freqEnd, t0 + attack + decay);
+    osc.connect(envelope(t0, peak, attack, decay));
+    osc.start(t0);
+    osc.stop(t0 + attack + decay + 0.05);
+  }
+
+  function play(name, vol = 1, delay = 0) {
+    if (!ctx || !st.enabled) return;
+    const t0 = ctx.currentTime + delay;
+    // 冷却按排定的发声时刻算，这样连着排几声（警报刚响时）不会被冷却吞掉
+    if (t0 - (lastPlay[name] ?? -1) < (SFX_COOLDOWN[name] ?? 0)) return;
+    lastPlay[name] = t0;
+    if (name === 'clank') {
+      // 金属桶 / 车架倒地：一声短促的噪声 + 几下金属余音
+      noiseBurst(t0, 'bandpass', 1600 + Math.random() * 900, 7, 0.32 * vol, 0.004, 0.2);
+      tone(t0, 'triangle', 700 + Math.random() * 500, 0.1 * vol, 0.003, 0.3);
+      tone(t0 + 0.02, 'sine', 1900 + Math.random() * 900, 0.05 * vol, 0.003, 0.2);
+    } else if (name === 'glass') {
+      noiseBurst(t0, 'highpass', 3800, 0.8, 0.28 * vol, 0.003, 0.28);
+      for (let k = 0; k < 4; k++) {
+        tone(t0 + Math.random() * 0.14, 'sine', 2800 + Math.random() * 3400, 0.05 * vol, 0.002, 0.1 + Math.random() * 0.16);
+      }
+    } else if (name === 'thud') {
+      noiseBurst(t0, 'lowpass', 200, 0.8, 0.55 * vol, 0.006, 0.32, 90);
+      tone(t0, 'sine', 78, 0.5 * vol, 0.005, 0.45, 36);
+    } else if (name === 'alarm') {
+      // 汽车防盗器：两声短促的方波
+      const f = 2500 + Math.random() * 800;
+      tone(t0, 'square', f, 0.04 * vol, 0.004, 0.08);
+      tone(t0 + 0.14, 'square', f * 1.12, 0.04 * vol, 0.004, 0.08);
+    }
+  }
+
   return {
     setEnabled,
     update,
     thunder,
+    play,
     state: st,
     ctxState: () => (ctx ? ctx.state : 'none'),
   };

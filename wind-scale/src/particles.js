@@ -73,8 +73,9 @@ export function createParticles(scene, ctx) {
   const lSize = new Float32Array(NL * 2);
   const lColor = new Float32Array(NL * 3);
   const palette = [0x4f9d44, 0x6fbf4a, 0xd9c84a, 0xe08a3c, 0x8a6a2f].map((h) => new THREE.Color(h));
-  const trees = LAYOUT.trees.map((t) => t.pos);
-  for (let i = 0; i < NL; i++) {
+  let trees = LAYOUT.trees.map((t) => t.pos); // 落叶围着哪些树落：由当前场景通过 setSources 指定
+  // 一片落叶的落点：六成在某一棵树周围，四成散在场地里
+  const leafHome = (i) => {
     let x;
     let z;
     if (rand() < 0.6) {
@@ -90,6 +91,9 @@ export function createParticles(scene, ctx) {
     lHome[i * 3] = x;
     lHome[i * 3 + 1] = 0.015;
     lHome[i * 3 + 2] = z;
+  };
+  for (let i = 0; i < NL; i++) {
+    leafHome(i);
     lPos.set(lHome.subarray(i * 3, i * 3 + 3), i * 3);
     lRot[i * 3] = -Math.PI / 2;
     lRot[i * 3 + 1] = rand() * Math.PI * 2;
@@ -692,11 +696,12 @@ export function createParticles(scene, ctx) {
   let smokeCursor = 0;
   let smokeTimer = 0;
   let smokeOrigin = new THREE.Vector3(0, 6, 0);
+  let smokeOn = true; // 当前场景有没有炊烟（城市里是餐馆排烟口；没有的话就是 false）
 
   function updateSmoke(dt, wind, t, L) {
     const tear = smoothstep(5, 9, L);
     smokeTimer -= dt;
-    if (smokeTimer <= 0) {
+    if (smokeOn && smokeTimer <= 0) {
       const i = smokeCursor;
       smokeCursor = (smokeCursor + 1) % NM;
       mPos[i * 3] = smokeOrigin.x + (Math.random() - 0.5) * 0.3;
@@ -736,6 +741,125 @@ export function createParticles(scene, ctx) {
     aMAlpha.needsUpdate = true;
   }
 
+  // ---------- 塑料袋 / 垃圾袋 ----------
+  // 比纸片轻，飘着走。4 级起零星地从上风处飘进来（渐变从 3.2 级开始，吸附到 4 级时已经有一两只）；垃圾桶翻倒时 burstBags 爆出一把
+  const NG = COUNTS.bags;
+  const gPos = new Float32Array(NG * 3);
+  const gVel = new Float32Array(NG * 3);
+  const gRot = new Float32Array(NG * 3);
+  const gSpin = new Float32Array(NG * 3);
+  const gLife = new Float32Array(NG);
+  const gMax = new Float32Array(NG).fill(1);
+  const gOffset = new Float32Array(NG * 3);
+  const gQuat = new Float32Array(NG * 4);
+  const gAlpha = new Float32Array(NG);
+  const gSize = new Float32Array(NG * 2);
+  const gColor = new Float32Array(NG * 3);
+  const bagPalette = [0xf4f4f0, 0xf4f4f0, 0x1b1b1f, 0x1b1b1f, 0x2456c9, 0xe6dcc4].map((h) => new THREE.Color(h));
+  for (let i = 0; i < NG; i++) {
+    const s = 0.18 + rand() * 0.16;
+    gSize[i * 2] = s;
+    gSize[i * 2 + 1] = s * (0.7 + rand() * 0.6);
+    const c = bagPalette[Math.floor(rand() * bagPalette.length)];
+    gColor[i * 3] = c.r;
+    gColor[i * 3 + 1] = c.g;
+    gColor[i * 3 + 2] = c.b;
+    gQuat[i * 4 + 3] = 1;
+    gOffset[i * 3 + 1] = -100;
+    for (let a = 0; a < 3; a++) gSpin[i * 3 + a] = (rand() - 0.5) * 9;
+  }
+  const bagMat = leafMaterial(1);
+  lit.push(bagMat);
+  litLeaves.push(bagMat);
+  const bags = instancedQuads(NG, bagMat);
+  bags.mesh.renderOrder = 1;
+  scene.add(bags.mesh);
+  const aGOffset = attr(bags.geo, 'aOffset', gOffset, 3);
+  const aGQuat = attr(bags.geo, 'aQuat', gQuat, 4);
+  const aGAlpha = attr(bags.geo, 'aAlpha', gAlpha, 1);
+  bags.geo.setAttribute('aSize', new THREE.InstancedBufferAttribute(gSize, 2));
+  bags.geo.setAttribute('aColor', new THREE.InstancedBufferAttribute(gColor, 3));
+  let bagCursor = 0;
+  let bagsActive = 0;
+  let bagsOn = false; // 塑料袋是城市场景的，乡村里保持原样没有：由当前场景通过 setSources 指定
+
+  function burstBags(center, n) {
+    for (let k = 0; k < n; k++) {
+      const i = bagCursor;
+      bagCursor = (bagCursor + 1) % NG;
+      const i3 = i * 3;
+      gPos[i3] = center.x + (Math.random() - 0.5) * 0.6;
+      gPos[i3 + 1] = center.y + Math.random() * 0.5;
+      gPos[i3 + 2] = center.z + (Math.random() - 0.5) * 0.6;
+      gVel[i3] = Math.random() * 2;
+      gVel[i3 + 1] = 1 + Math.random() * 3;
+      gVel[i3 + 2] = (Math.random() - 0.5) * 4;
+      gLife[i] = gMax[i] = 6 + Math.random() * 5;
+    }
+  }
+
+  function updateBags(dt, wind, t, L) {
+    // 场景切走以后，已经在空中的袋子飞完这一趟就不再生成
+    const ambient = bagsOn ? Math.round(NG * 0.3 * smoothstep(3.2, 8, L)) : 0;
+    let any = 0;
+    for (let i = 0; i < NG; i++) {
+      const i3 = i * 3;
+      const i4 = i * 4;
+      if (gLife[i] <= 0) {
+        if (i < ambient) {
+          // 从上风处飘进来一只
+          gPos[i3] = -26 - Math.random() * 6;
+          gPos[i3 + 1] = 0.1 + Math.random() * 1.2;
+          gPos[i3 + 2] = -14 + Math.random() * 30;
+          gVel[i3] = 0;
+          gVel[i3 + 1] = 0;
+          gVel[i3 + 2] = 0;
+          gLife[i] = gMax[i] = 9 + Math.random() * 5;
+        } else {
+          if (gAlpha[i] !== 0) {
+            gAlpha[i] = 0;
+            gOffset[i3 + 1] = -100;
+          }
+          continue;
+        }
+      }
+      any += 1;
+      gLife[i] -= dt;
+      const target = wind.atHeight(gPos[i3 + 1], wv);
+      gVel[i3] += (target.x * 0.8 - gVel[i3]) * 1.0 * dt;
+      gVel[i3 + 2] += (target.z * 0.8 + Math.sin(t * 2.3 + i) * 0.6 - gVel[i3 + 2]) * 1.0 * dt;
+      // 袋子兜着气，上下打飘
+      gVel[i3 + 1] += (-2.2 + Math.sin(t * 3.1 + i * 1.7) * 2.5 - gVel[i3 + 1]) * 1.2 * dt;
+      gPos[i3] += gVel[i3] * dt;
+      gPos[i3 + 1] += gVel[i3 + 1] * dt;
+      gPos[i3 + 2] += gVel[i3 + 2] * dt;
+      if (gPos[i3 + 1] < 0.08) {
+        gPos[i3 + 1] = 0.08;
+        gVel[i3 + 1] = Math.abs(gVel[i3 + 1]) * 0.5 + 0.5;
+      }
+      if (gPos[i3] > 28 || Math.abs(gPos[i3 + 2]) > 16) gLife[i] = 0;
+      gRot[i3] += gSpin[i3] * dt;
+      gRot[i3 + 1] += gSpin[i3 + 1] * dt;
+      gRot[i3 + 2] += gSpin[i3 + 2] * dt;
+      gOffset[i3] = gPos[i3];
+      gOffset[i3 + 1] = gPos[i3 + 1];
+      gOffset[i3 + 2] = gPos[i3 + 2];
+      euler.set(gRot[i3], gRot[i3 + 1], gRot[i3 + 2]);
+      gQuat[i4] = quat.setFromEuler(euler).x;
+      gQuat[i4 + 1] = quat.y;
+      gQuat[i4 + 2] = quat.z;
+      gQuat[i4 + 3] = quat.w;
+      gAlpha[i] = clamp(gLife[i], 0, 1) * 0.75;
+    }
+    bagsActive = any;
+    bags.mesh.visible = any > 0;
+    if (any > 0) {
+      aGOffset.needsUpdate = true;
+      aGQuat.needsUpdate = true;
+      aGAlpha.needsUpdate = true;
+    }
+  }
+
   function update(dt, wind, t, env) {
     const L = wind.state.shown;
     updateLeaves(dt, wind, t, L);
@@ -745,15 +869,32 @@ export function createParticles(scene, ctx) {
     updateDebris(dt, wind, L);
     updateStreaks(dt, wind, L);
     updateSmoke(dt, wind, t, L);
+    updateBags(dt, wind, t, L);
     for (const mt of lit) mt.uniforms.uLight.value = env.light;
     for (const mt of litLeaves) mt.uniforms.uSunDir.value.copy(env.sunDir);
+  }
+
+  // 场景切换时换成新场景的粒子来源。树变了才重新撒落叶的落点（所以乡村默认那一套不会被重撒）
+  function setSources(src) {
+    const next = src.trees || trees;
+    const same = next.length === trees.length && next.every((p, i) => p[0] === trees[i][0] && p[1] === trees[i][1]);
+    if (!same) {
+      trees = next;
+      for (let i = 0; i < NL; i++) {
+        if (lMode[i] === 0) leafHome(i);
+      }
+    }
+    smokeOn = !!src.smoke;
+    if (src.smoke) smokeOrigin.copy(src.smoke);
+    bagsOn = !!src.bags;
   }
 
   return {
     update,
     burstLeaves,
     burstShards,
-    setSmokeOrigin: (v) => smokeOrigin.copy(v),
-    stats: () => ({ leavesAir, dust: +dustK.toFixed(2), paper: paperActive, streaks: streaksActive }),
+    burstBags,
+    setSources,
+    stats: () => ({ leavesAir, dust: +dustK.toFixed(2), paper: paperActive, streaks: streaksActive, bags: bagsActive }),
   };
 }

@@ -1,19 +1,13 @@
-// 天空、雾、光照、地面、远景树、云、雨、闪电。天色随风力等级联动：晴 → 阴 → 墨灰。
+// 天空、雾、光照、云、雨、闪电。乡村和城市两个场景共用这一套大气，天色随风力等级联动：晴 → 阴 → 墨灰。
+// 阴影范围、雾的基准距离、雨的生成区、闪电的起点按场景切换（setProfile，数值在 config 的 WORLD_PROFILES）。
 import * as THREE from 'three';
-import { COLORS, STAGE, GROUND, COUNTS, LAYOUT } from './config.js';
+import { COLORS, STAGE, COUNTS } from './config.js';
 import { skyVert, skyFrag, cloudVert, cloudFrag, particleVert, particleFrag } from './shaders.js';
 import { cloudAtlas, ring } from './procedural.js';
-import { rng, lerp, clamp, smoothstep, vnoise } from './util.js';
+import { rng, lerp, clamp, smoothstep } from './util.js';
 
 const SUN_DIR = new THREE.Vector3(-0.4, 0.62, 0.68).normalize(); // 从左前上方照过来
 const FLASH_LENGTH = 0.5; // 一次闪电的时长（秒）
-
-// 地形：主场景（半径 30 m 内）是平地，远处缓缓起伏
-export function terrainHeight(x, z) {
-  const r = Math.hypot(x, z);
-  const far = smoothstep(30, 95, r);
-  return far * (2 + 5 * vnoise(x * 0.025 + 3.1, z * 0.025 + 7.7)) + far * far * 12 * vnoise(x * 0.011 + 9.2, z * 0.011 + 1.4);
-}
 
 // 闪电亮度包络：两下闪烁后衰减
 function flashEnvelope(ft) {
@@ -24,7 +18,10 @@ function flashEnvelope(ft) {
 }
 
 export function createWorld(scene) {
+  // 这条随机序列原本是地面、远景树、石头、灌木先用（共 371 个数），云接着用；地形拆到 country.js 之后，
+  // 这里先跳过同样的个数，云的位置就和拆分前完全一样
   const rand = rng(11);
+  for (let i = 0; i < 371; i++) rand();
 
   // ---------- 天空 ----------
   const skyUniforms = {
@@ -60,126 +57,11 @@ export function createWorld(scene) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   const sc = sun.shadow.camera;
-  sc.left = -30;
-  sc.right = 30;
-  sc.top = 30;
-  sc.bottom = -30;
   sc.near = 20;
   sc.far = 170;
-  sc.updateProjectionMatrix();
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
-
-  // ---------- 地面 ----------
-  const groundGeo = new THREE.PlaneGeometry(GROUND.size, GROUND.size, GROUND.segments, GROUND.segments);
-  groundGeo.rotateX(-Math.PI / 2);
-  const pos = groundGeo.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
-  const grassA = new THREE.Color(0x4c9446);
-  const grassB = new THREE.Color(0x72ad4c);
-  const grassC = new THREE.Color(0x2f7c3a);
-  const dirt = new THREE.Color(0x9a8a62);
-  const tmp = new THREE.Color();
-  const flatSpots = [
-    [LAYOUT.cabin[0], LAYOUT.cabin[1], 6.5],
-    [LAYOUT.flagpole[0], LAYOUT.flagpole[1], 2.2],
-    [LAYOUT.anemometer[0], LAYOUT.anemometer[1], 1.6],
-  ];
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    pos.setY(i, terrainHeight(x, z));
-    tmp
-      .lerpColors(grassA, grassB, vnoise(x * 0.08 + 4.4, z * 0.08 + 1.2))
-      .lerp(grassC, vnoise(x * 0.02 + 8.1, z * 0.02 + 3.3) * 0.55);
-    // 小屋、旗杆、风速计脚下是踩秃的泥地
-    let worn = 0;
-    for (const [sx, sz, r] of flatSpots) worn = Math.max(worn, 1 - smoothstep(r * 0.45, r, Math.hypot(x - sx, z - sz)));
-    tmp.lerp(dirt, worn * 0.7);
-    colors[i * 3] = tmp.r;
-    colors[i * 3 + 1] = tmp.g;
-    colors[i * 3 + 2] = tmp.b;
-  }
-  groundGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  groundGeo.computeVertexNormals();
-  const ground = new THREE.Mesh(
-    groundGeo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }),
-  );
-  ground.receiveShadow = true;
-  scene.add(ground);
-
-  // ---------- 远景树、石头、灌木 ----------
-  const N = COUNTS.bgTrees;
-  const crownGeo = new THREE.ConeGeometry(1.6, 4.2, 7);
-  const trunkGeo = new THREE.CylinderGeometry(0.2, 0.28, 1.5, 6);
-  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ roughness: 0.9 }), N);
-  const trunks = new THREE.InstancedMesh(
-    trunkGeo,
-    new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9 }),
-    N,
-  );
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const s = new THREE.Vector3();
-  const p = new THREE.Vector3();
-  const c = new THREE.Color();
-  for (let i = 0; i < N; i++) {
-    // 优先放在镜头能看到的后方（-z），其余围一圈
-    const back = i < N * 0.6;
-    const ang = back ? Math.PI + (rand() - 0.5) * 2.4 : rand() * Math.PI * 2;
-    const r = 36 + rand() * 55;
-    const x = Math.cos(ang) * r;
-    const z = Math.sin(ang) * r * (back ? 1 : 0.8);
-    const k = 1.4 + rand() * 1.6;
-    const y = terrainHeight(x, z);
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * Math.PI);
-    m.compose(p.set(x, y + 0.75 * k, z), q, s.set(k, k, k));
-    trunks.setMatrixAt(i, m);
-    m.compose(p.set(x, y + (1.5 + 2.1) * k, z), q, s.set(k, k, k));
-    crowns.setMatrixAt(i, m);
-    c.setHex(0x3f8a48).lerp(new THREE.Color(0x6fae4a), rand());
-    crowns.setColorAt(i, c);
-  }
-  crowns.castShadow = true;
-  scene.add(crowns, trunks);
-
-  const rockGeo = new THREE.DodecahedronGeometry(1, 0);
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x8c8a84, roughness: 0.95, flatShading: true });
-  for (const [x, z, k] of [
-    [-13, 8, 0.6],
-    [12.5, 3, 0.5],
-    [-4, -11, 0.8],
-    [3, 9.5, 0.35],
-    [14, -9, 0.7],
-  ]) {
-    const rock = new THREE.Mesh(rockGeo, rockMat);
-    rock.position.set(x, k * 0.45, z);
-    rock.scale.set(k, k * 0.7, k * 1.1);
-    rock.rotation.set(rand(), rand() * 3, rand());
-    rock.castShadow = true;
-    rock.receiveShadow = true;
-    scene.add(rock);
-  }
-
-  const bushGeo = new THREE.IcosahedronGeometry(1, 1);
-  const bushMat = new THREE.MeshStandardMaterial({ color: 0x4f9d44, roughness: 0.95, flatShading: true });
-  for (const [x, z, k] of [
-    [-9.5, 1.5, 0.7],
-    [-4.5, -3.5, 0.6],
-    [13.5, -8.5, 0.9],
-    [6.5, 0.5, 0.5],
-    [-14.5, -5.5, 0.8],
-    [2.2, -7.5, 0.55],
-  ]) {
-    const bush = new THREE.Mesh(bushGeo, bushMat);
-    bush.position.set(x, k * 0.7, z);
-    bush.scale.set(k, k * 0.8, k);
-    bush.rotation.y = rand() * 3;
-    bush.castShadow = true;
-    scene.add(bush);
-  }
 
   // ---------- 云：实例化公告板 ----------
   const NC = COUNTS.clouds;
@@ -249,6 +131,7 @@ export function createWorld(scene) {
   const rz = new Float32Array(R);
   const rDelay = new Float32Array(R);
   const rAlive = new Uint8Array(R);
+  const rFresh = new Uint8Array(R); // 这一滴是不是本次激活后的第一滴：是的话从生成区的最顶上开始落，免得凭空出现
   const rainGeo = new THREE.BufferGeometry();
   rainGeo.setAttribute('position', new THREE.BufferAttribute(rpos, 3).setUsage(THREE.DynamicDrawUsage));
   const rain = new THREE.LineSegments(
@@ -265,11 +148,21 @@ export function createWorld(scene) {
   rain.renderOrder = 5;
   scene.add(rain);
 
-  function spawnDrop(i) {
-    rx[i] = -30 + Math.random() * 60;
-    ry[i] = 12 + Math.random() * 7;
-    rz[i] = -16 + Math.random() * 36;
+  function spawnDrop(i, vx, vy, fromTop) {
+    const rn = profile.rain;
+    if (rn.mode === 'volume') {
+      // 城市场景：先随机一个落点和已经下落的时间，再倒推当前位置。这样风再横，镜头附近的空气里都均匀地有雨
+      const tau = fromTop ? rn.fall : Math.random() * rn.fall;
+      rx[i] = rn.land[0] + Math.random() * (rn.land[1] - rn.land[0]) - vx * tau;
+      ry[i] = -vy * tau;
+      rz[i] = rn.land[2] + Math.random() * (rn.land[3] - rn.land[2]);
+    } else {
+      rx[i] = rn.x[0] + Math.random() * (rn.x[1] - rn.x[0]);
+      ry[i] = rn.y[0] + Math.random() * (rn.y[1] - rn.y[0]);
+      rz[i] = rn.z[0] + Math.random() * (rn.z[1] - rn.z[0]);
+    }
     rAlive[i] = 1;
+    rFresh[i] = 0;
   }
 
   // ---------- 涟漪：雨滴落地后扩散的圆环 ----------
@@ -343,9 +236,10 @@ export function createWorld(scene) {
 
   function buildBolt() {
     const r = rng(5000 + boltKey);
-    const x0 = -18 + r() * 36;
-    const y0 = 14;
-    const z0 = -46 + r() * 34;
+    const b = profile.bolt;
+    const x0 = b.x[0] + r() * (b.x[1] - b.x[0]);
+    const y0 = b.y;
+    const z0 = b.z[0] + r() * (b.z[1] - b.z[0]);
     const xEnd = x0 + (r() - 0.5) * 12;
     const zEnd = z0 + (r() - 0.5) * 6;
     const pts = [new THREE.Vector3(x0, y0, z0)];
@@ -363,14 +257,14 @@ export function createWorld(scene) {
     }
     let v = 0;
     // 线段只有 1 像素宽，同一段并排画三条，加法混合后叠成一条更醒目的亮带
-    const put = (a, b) => {
+    const put = (a, b2) => {
       for (const off of [0, 0.45, -0.45]) {
         boltPos[v++] = a.x + off;
         boltPos[v++] = a.y;
         boltPos[v++] = a.z;
-        boltPos[v++] = b.x + off;
-        boltPos[v++] = b.y;
-        boltPos[v++] = b.z;
+        boltPos[v++] = b2.x + off;
+        boltPos[v++] = b2.y;
+        boltPos[v++] = b2.z;
       }
     };
     for (let i = 0; i < n; i++) put(pts[i], pts[i + 1]);
@@ -400,6 +294,24 @@ export function createWorld(scene) {
   const clearBottom = new THREE.Color(COLORS.skyClear.bottom);
   const overcastBottom = new THREE.Color(COLORS.skyOvercast.bottom);
   const stormBottom = new THREE.Color(COLORS.skyStorm.bottom);
+
+  // 场景剖面：切换场景时调用。现有的雨滴全部作废，按新的生成区重新落
+  let profile = null;
+  function setProfile(p) {
+    profile = p;
+    sc.left = -p.shadow;
+    sc.right = p.shadow;
+    sc.top = p.shadow;
+    sc.bottom = -p.shadow;
+    sc.updateProjectionMatrix();
+    for (let i = 0; i < R; i++) {
+      rAlive[i] = 0;
+      rFresh[i] = 1;
+      rDelay[i] = Math.random() * 0.5;
+      rpos[i * 6 + 1] = rpos[i * 6 + 4] = -100;
+    }
+    rain.material.opacity = p.rain.alpha;
+  }
 
   // 每帧：按等级插值天色、光照、雾，推进云 / 雨 / 闪电。返回给其它模块用的环境量
   function update(dt, wind, t) {
@@ -432,8 +344,8 @@ export function createWorld(scene) {
     skyUniforms.uFlash.value = flash * 0.55;
     skyUniforms.uOvercast.value = overcast;
     fog.color.copy(skyUniforms.uBottom.value);
-    fog.near = lerp(90, 22, storm);
-    fog.far = lerp(450, 150, storm);
+    fog.near = lerp(profile.fog[0], 22, storm);
+    fog.far = lerp(profile.fog[1], 150, storm);
     sun.intensity = lerp(2.3, 0.9, overcast) * (1 - 0.55 * storm);
     hemi.intensity = lerp(0.9, 0.72, overcast) * (1 - 0.3 * storm) + flash * 2.2;
     // 自定义着色器（草、落叶、灰尘）没有真正的光照，用这个标量同步明暗
@@ -457,7 +369,9 @@ export function createWorld(scene) {
     if (active > 0) {
       const vx = wind.state.speed * 0.95;
       const vy = -(9 + 3 * wind.state.intensity);
-      const len = 0.05;
+      const len = profile.rain.len;
+      const killX = profile.rain.killX;
+      const rippleZ = profile.rain.rippleZ;
       for (let i = 0; i < R; i++) {
         const j = i * 6;
         if (i >= active) {
@@ -473,12 +387,12 @@ export function createWorld(scene) {
             rpos[j + 1] = rpos[j + 4] = -100;
             continue;
           }
-          spawnDrop(i);
+          spawnDrop(i, vx, vy, rFresh[i] === 1);
         }
         rx[i] += vx * dt;
         ry[i] += vy * dt;
-        if (ry[i] <= 0.2 || rx[i] > 32) {
-          if (ry[i] <= 0.2 && rz[i] > -14 && rz[i] < 16) spawnRipple(rx[i], rz[i]);
+        if (ry[i] <= 0.2 || rx[i] > killX) {
+          if (ry[i] <= 0.2 && rz[i] > rippleZ[0] && rz[i] < rippleZ[1]) spawnRipple(rx[i], rz[i]);
           rAlive[i] = 0;
           rDelay[i] = Math.random() * 0.5;
           rpos[j + 1] = rpos[j + 4] = -100;
@@ -519,6 +433,7 @@ export function createWorld(scene) {
     hemi,
     sunDir: SUN_DIR,
     setOnBolt: (fn) => (onBolt = fn),
+    setProfile,
     // 粒子大小按世界单位给定，换算成像素：深度 1 处每单位长度对应的像素数
     setParticleScale: (px) => {
       rippleMat.uniforms.uScale.value = px;

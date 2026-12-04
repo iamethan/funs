@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # 无头 Chrome 跑页面内自测或截图。
-#   tools/autotest.sh scale|flow|perf          → 打印 #autotest-result 里的 JSON（cloth 是旗帜调参用的诊断）
-#   tools/autotest.sh shot:<级别> [输出.png]   → 摆好该级别的画面后截图（如 shot:12）
+#   tools/autotest.sh scale|flow|city|perf   → 打印 #autotest-result 里的 JSON（cloth 是旗帜调参用的诊断）
+#   tools/autotest.sh shot:<级别> [输出.png]   → 摆好乡村该级别的画面后截图（如 shot:12）
+#   tools/autotest.sh shot:city:<级别> [输出.png] → 城市场景
+#   任何自测模式后面都可以加 &scene=city 在城市场景里跑（如 "perf&scene=city"）
 # 环境变量：CHROME（浏览器路径）、BUDGET（虚拟时间预算毫秒）、SIZE（窗口尺寸）
 set -uo pipefail
 cd "$(dirname "$0")/.."

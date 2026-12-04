@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // 真实 GPU 帧率：启动有头 Chrome（远程调试端口），打开 index.html#autotest=perf，
 // 页面自己跑 600 帧 17 级并统计帧间隔，这里轮询取回结果。
-// 用法：node tools/perf.mjs      环境变量：CHROME（浏览器路径）、SIZE（窗口尺寸，如 1600,900）
-//       node tools/perf.mjs --smoke [输出.png]   不带测试参数直接打开页面（等同双击），检查状态 / 错误并截图
-//       node tools/perf.mjs --smoke --play [输出.png]   再用真实鼠标点开自动演示和风声、拖动滑块
+// 用法：node tools/perf.mjs [--city]   环境变量：CHROME（浏览器路径）、SIZE（窗口尺寸，如 1600,900）
+//       node tools/perf.mjs --smoke [--city] [输出.png]   不带测试参数直接打开页面（等同双击），检查状态 / 错误并截图
+//       node tools/perf.mjs --smoke --play --city [输出.png]   再用真实鼠标点开「城市」「自动演示」「风声」、拖动滑块
+// --city：在城市场景里跑（perf 用深链，smoke --play 用真实点击切换按钮）
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,9 +19,12 @@ const profile = mkdtempSync(join(tmpdir(), 'wind-perf-'));
 const args = process.argv.slice(2);
 const smoke = args.includes('--smoke');
 const play = args.includes('--play');
+const city = args.includes('--city');
 // 输出路径是 --smoke 之后第一个不以 -- 开头的参数
 const smokeOut = args.slice(args.indexOf('--smoke') + 1).find((a) => !a.startsWith('--')) || '/tmp/wind-smoke.png';
-const url = smoke ? 'file://' + root + '/index.html' : 'file://' + root + '/index.html#autotest=perf';
+const url = smoke
+  ? 'file://' + root + '/index.html' + (city && !play ? '#scene=city' : '')
+  : 'file://' + root + '/index.html#autotest=perf' + (city ? '&scene=city' : '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 窗口可能被遮挡，关掉后台节流，否则 requestAnimationFrame 会被压到个位数
@@ -72,7 +76,7 @@ try {
     writeFileSync(smokeOut, Buffer.from(shot.data, 'base64'));
     console.log(smokeOut);
     if (play) {
-      // 模拟真人：真实鼠标点“自动演示”“风声”，再把滑块拖到 12 级
+      // 模拟真人：真实鼠标点"城市""自动演示""风声"，再把滑块拖到 12 级
       const click = async (sel) => {
         const rect = JSON.parse(await evaluate(`JSON.stringify(document.querySelector("${sel}").getBoundingClientRect())`));
         const x = rect.x + rect.width / 2;
@@ -81,6 +85,11 @@ try {
         await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
         await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
       };
+      if (city) {
+        await click('#sceneCity');
+        await sleep(2500);
+        console.log('after scene click:', await evaluate('JSON.stringify({ scene: __demo.state().scene, lastError: __demo.state().lastError, cityBtn: document.getElementById("sceneCity").classList.contains("on") })'));
+      }
       await click('#auto');
       await sleep(800);
       await click('#sound');
@@ -100,7 +109,7 @@ try {
       }
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y, button: 'left', clickCount: 1 });
       await sleep(3500);
-      console.log('after drag:', await evaluate('JSON.stringify({ level: __demo.state().level, shown: __demo.state().shown, auto: __demo.state().auto, fps: __demo.state().fps, autoLog: __demo.state().autoLog, audio: __demo.state().audio, tilesGone: __demo.state().tilesGone, trees: __demo.state().trees, lastError: __demo.state().lastError, slider: document.getElementById("wind").value })'));
+      console.log('after drag:', await evaluate('JSON.stringify({ level: __demo.state().level, shown: __demo.state().shown, auto: __demo.state().auto, fps: __demo.state().fps, autoLog: __demo.state().autoLog, audio: __demo.state().audio, scene: __demo.state().scene, tilesGone: __demo.state().tilesGone, trees: __demo.state().trees, carsMoved: __demo.state().carsMoved, maxCarDisp: __demo.state().maxCarDisp, bikesDown: __demo.state().bikesDown, binsTipped: __demo.state().binsTipped, cityWindowsBroken: __demo.state().cityWindowsBroken, lastError: __demo.state().lastError, slider: document.getElementById("wind").value })'));
       const shot2 = await send('Page.captureScreenshot', { format: 'png' });
       const out2 = smokeOut.replace(/\.png$/, '') + '-play.png';
       writeFileSync(out2, Buffer.from(shot2.data, 'base64'));

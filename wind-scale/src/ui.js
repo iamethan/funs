@@ -1,4 +1,4 @@
-// 界面：滑块与刻度、级别读数、按钮（自动演示 / 风声 / 录制）、快捷键、自动演示的节奏。
+// 界面：滑块与刻度、级别读数、按钮（场景切换 / 自动演示 / 风声 / 录制）、快捷键、自动演示的节奏。
 import { BEAUFORT, LEVEL_COLORS, MIN_LEVEL, MAX_LEVEL } from './config.js';
 import { clamp, lerp, smoothstep } from './util.js';
 
@@ -37,7 +37,7 @@ export function createAuto(wind) {
   return a;
 }
 
-export function createUI({ wind, auto, recorder, audio }) {
+export function createUI({ wind, auto, recorder, audio, onScene }) {
   const el = {
     ui: $('ui'),
     slider: $('wind'),
@@ -106,6 +106,23 @@ export function createUI({ wind, auto, recorder, audio }) {
     });
   } else {
     el.record.hidden = true;
+  }
+
+  // 场景切换：乡村 / 城市。按钮在 index.html 里（data-scene 是场景 id），切换本身由 main.js 做
+  const seg = $('sceneSeg');
+  const segBtns = [...seg.querySelectorAll('button')];
+  let sceneId = null;
+  for (const btn of segBtns) {
+    btn.addEventListener('click', () => {
+      onScene(btn.dataset.scene);
+      btn.blur();
+    });
+  }
+  function setScene(id) {
+    if (id === sceneId) return;
+    sceneId = id;
+    for (const btn of segBtns) btn.classList.toggle('on', btn.dataset.scene === id);
+    $('sceneName').textContent = `${segBtns.find((btn) => btn.dataset.scene === id).textContent}场景`;
   }
 
   // 帧率测试时忽略真实键盘（测试窗口会抢焦点，用户在别的窗口敲的键不能干扰它）
@@ -191,5 +208,5 @@ export function createUI({ wind, auto, recorder, audio }) {
     }
   }
 
-  return { frame, setIgnoreKeys: (on) => (ignoreKeys = on) };
+  return { frame, setScene, setIgnoreKeys: (on) => (ignoreKeys = on) };
 }

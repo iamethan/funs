@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 1 课 · 字母是个魔法盒 · 用字母表示数量关系</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="lesson1">
+  <canvas id="scene"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+
+  <div id="ui">
+    <header id="topbar"></header>
+    <main id="panel"></main>
+  </div>
+
+  <div id="nogl" class="banner hidden">这个浏览器暂时打不开 3D 画面。别担心，讲解和小练习照常可以用。</div>
+
+  <div id="loading" class="overlay">
+    <div class="spinner"></div>
+    <div>正在准备魔法盒子…</div>
+  </div>
+
+  <div id="error" class="overlay hidden">
+    <div class="error-box">
+      <h2>页面出了点问题</h2>
+      <p id="errorText"></p>
+    </div>
+  </div>
+
+  <pre id="autotest-result" class="hidden"></pre>
+
+  <!-- app.js 是构建产物：three.js r170 + OrbitControls + 课程代码，传统脚本，file:// 下可直接双击打开 -->
+  <script src="app.js"></script>
+</body>
+</html>
