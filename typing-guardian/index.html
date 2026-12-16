@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>打字卫士 · 小朋友打字练习</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="vignette"></div>
+
+  <!-- ================= 游戏 HUD ================= -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div id="hearts" class="hearts"></div>
+        <div class="hud-level"><span id="hudTier" class="tag"></span><b id="hudName"></b></div>
+      </div>
+      <div class="hud-center">
+        <div id="progress" class="progress"><i></i></div>
+        <div id="progressText" class="progress-text"></div>
+        <div id="bossWrap" class="hidden">
+          <div class="boss-row"><span>母舰</span><div id="bossHp" class="boss-hp"></div></div>
+          <div class="boss-row"><span>蓄能炮</span><div class="boss-charge"><i id="bossCharge"></i></div></div>
+        </div>
+      </div>
+      <div class="hud-right">
+        <div id="combo" class="combo"></div>
+        <div class="score"><span>得分</span><b id="score">0</b></div>
+        <button id="btnPause" class="icon-btn" title="暂停（Esc）">⏸</button>
+      </div>
+    </div>
+    <div id="bottom" class="hud-bottom">
+      <div id="hint" class="hint-card hidden"></div>
+      <div id="inputbar" class="inputbar"><div id="ibContent" class="ib-content"></div></div>
+      <div class="kb-row-wrap">
+        <div id="handL" class="hand-box"></div>
+        <div id="kb" class="kb"></div>
+        <div id="handR" class="hand-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="announce" class="announce hidden"></div>
+
+  <!-- ================= 主菜单 ================= -->
+  <div id="home" class="overlay">
+    <div class="home-wrap">
+      <div class="title-block">
+        <h1>打字卫士</h1>
+        <p class="sub">TYPING GUARDIAN · 星际保卫战</p>
+      </div>
+      <div class="menu">
+        <button id="btnStart" class="btn btn-primary big">开始闯关<small id="startSub"></small></button>
+        <div class="menu-row">
+          <button id="btnMap" class="btn">星图</button>
+          <button id="btnPractice" class="btn">自由练习</button>
+        </div>
+        <div class="menu-row">
+          <button id="btnHangar" class="btn">机库<small id="hangarSub"></small></button>
+          <button id="btnHelp" class="btn">玩法说明</button>
+        </div>
+        <button id="btnSettings" class="btn btn-ghost">设置</button>
+      </div>
+      <div class="home-stats">
+        <span>⭐ <b id="homeStars">0</b> / 96</span>
+        <span>🚀 <b id="homeShips">1</b> / 8</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 星图 ================= -->
+  <div id="map" class="overlay dim hidden">
+    <div class="panel wide">
+      <header class="panel-head">
+        <h2>星图</h2>
+        <div class="head-right"><span class="head-stars">⭐ <b id="mapStars">0</b> / 96</span><button id="btnMapBack" class="icon-btn" title="关闭">✕</button></div>
+      </header>
+      <div id="mapTiers" class="map-tiers"></div>
+    </div>
+  </div>
+
+  <!-- ================= 机库 ================= -->
+  <div id="hangar" class="overlay hangar hidden">
+    <div class="hangar-info panel">
+      <header class="panel-head">
+        <h2>机库</h2>
+        <button id="btnHangarBack" class="icon-btn" title="关闭">✕</button>
+      </header>
+      <div class="ship-info">
+        <h3 id="shipName"></h3>
+        <p id="shipHow"></p>
+        <button id="btnSelectShip" class="btn btn-primary">选用</button>
+      </div>
+    </div>
+    <div id="shipList" class="ship-list"></div>
+  </div>
+
+  <!-- ================= 自由练习 ================= -->
+  <div id="practice" class="overlay dim hidden">
+    <div class="panel">
+      <header class="panel-head">
+        <h2>自由练习</h2>
+        <button id="btnPracticeBack" class="icon-btn" title="关闭">✕</button>
+      </header>
+      <p class="panel-tip">不限关卡、不计星，想打多久就打多久。按 Esc 结束。</p>
+      <div id="practiceList" class="practice-list"></div>
+    </div>
+  </div>
+
+  <!-- ================= 玩法说明 ================= -->
+  <div id="help" class="overlay dim hidden">
+    <div class="panel">
+      <header class="panel-head">
+        <h2>玩法说明</h2>
+        <button id="btnHelpBack" class="icon-btn" title="关闭">✕</button>
+      </header>
+      <ol class="help-steps">
+        <li><span class="help-ico">☄️</span><div><b>看字打字</b><p>流星上写着字母、单词，或者汉字旁边的拼音。照着从左到右一个一个打，打完它就会被击碎。流星上是小写字母，键盘上是 大写，按同一个字母的键就行，不用按 Shift。头上有点的是 <b class="ltr">i</b>，底下带小勾的是 <b class="ltr">l</b>，看清楚再按。</p></div></li>
+        <li><span class="help-ico">🖐️</span><div><b>手指放在基准键上</b><p>食指放在 F 和 J 的凸起上，其它手指依次排开。屏幕下方的键盘会亮起下一个键，旁边的小手告诉你用哪根手指。</p></div></li>
+        <li><span class="help-ico">💗</span><div><b>保住 3 颗心</b><p>流星撞到底部防线会掉一颗心。打错字不会掉心，放心大胆地打。通关时剩下几颗心，就得几颗星。</p></div></li>
+        <li><span class="help-ico">🚀</span><div><b>收集飞船</b><p>集齐星星、打败每个星区的 Boss 母舰，就能解锁新飞船，去机库挑一艘你最喜欢的。</p></div></li>
+      </ol>
+      <div class="actions"><button id="btnHelpOk" class="btn btn-primary">知道了</button></div>
+    </div>
+  </div>
+
+  <!-- ================= 设置 ================= -->
+  <div id="settings" class="overlay dim hidden">
+    <div class="panel narrow">
+      <header class="panel-head">
+        <h2>设置</h2>
+        <button id="btnSettingsBack" class="icon-btn" title="关闭">✕</button>
+      </header>
+      <div class="setting-row"><span>背景音乐</span><button id="tglMusic" class="toggle" aria-pressed="true"><i></i></button></div>
+      <div class="setting-row"><span>音效</span><button id="tglSfx" class="toggle" aria-pressed="true"><i></i></button></div>
+      <button id="btnReset" class="btn btn-danger">重置全部进度</button>
+    </div>
+  </div>
+
+  <!-- ================= 关卡说明卡 ================= -->
+  <div id="intro" class="overlay dim hidden">
+    <div class="panel intro-card">
+      <span id="introTier" class="tag"></span>
+      <h2 id="introTitle"></h2>
+      <div id="introTeach" class="teach"></div>
+      <p id="introTip" class="panel-tip"></p>
+      <div id="introBest" class="stars"></div>
+      <div class="actions">
+        <button id="btnGo" class="btn btn-primary big">出发！</button>
+        <button id="btnIntroBack" class="btn btn-ghost">返回</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 暂停 ================= -->
+  <div id="pause" class="overlay dim hidden">
+    <div class="panel narrow center">
+      <h2>暂停中</h2>
+      <div class="actions col">
+        <button id="btnResume" class="btn btn-primary big">继续</button>
+        <button id="btnRestart" class="btn">重新开始</button>
+        <button id="btnQuit" class="btn btn-ghost">回星图</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 结算 ================= -->
+  <div id="result" class="overlay dim hidden">
+    <div class="panel result-card">
+      <h2 id="resultTitle"></h2>
+      <div id="resultStars" class="stars big"></div>
+      <div id="resultUnlock" class="unlock hidden"></div>
+      <div id="resultStats" class="stats"></div>
+      <div class="actions">
+        <button id="btnNext" class="btn btn-primary big">下一关</button>
+        <button id="btnRetry" class="btn">再打一次</button>
+        <button id="btnResultBack" class="btn btn-ghost">回星图</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 确认框 ================= -->
+  <div id="confirm" class="overlay dim hidden">
+    <div class="panel narrow center">
+      <p id="confirmText" class="confirm-text"></p>
+      <div class="actions">
+        <button id="btnConfirmYes" class="btn btn-danger">确定</button>
+        <button id="btnConfirmNo" class="btn">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <div id="loading" class="overlay"><div class="loading-box"><div class="spinner"></div><p>正在启动引擎…</p></div></div>
+  <div id="error" class="overlay hidden"><div class="panel narrow center"><h2>启动失败</h2><p id="errorText"></p></div></div>
+  <pre id="autotest-result" class="hidden"></pre>
+  <div id="shot-info" class="hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

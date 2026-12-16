@@ -1,0 +1,3 @@
+# 调试构建（DEBUG=1 tools/build.sh 生成），不提交
+app.debug.js
+debug.html
