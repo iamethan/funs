@@ -1,0 +1,376 @@
+{
+  "title": "双极纪元 · AI 2026",
+  "subtitle": "2022 — 2026 · 中美大模型发展史 × 现象级 AI 编年史",
+  "aspect": "16:9",
+  "fps": 30,
+  "brandLeft": "BIPOLAR ERA // AI 2026 CHRONICLE",
+  "brandBottomLeft": "US SILICON VALLEY  VS  CHINA OPEN & ENGINEERING LEGION",
+  "brandBottomRight": "DATA VERIFIED DEC 2026 · CINEGEN 3D",
+  "voice": {
+    "mode": "edge",
+    "name": "zh-CN-YunjianNeural",
+    "rate": "+6%",
+    "pitch": "-3Hz"
+  },
+  "palette": {
+    "primary": "#22D3EE",
+    "secondary": "#FFB020",
+    "danger": "#FF4D5E",
+    "accent": "#A78BFA"
+  },
+  "acts": [
+    { "id": 0, "name": "序幕 · 奇点与高墙", "musicMood": "ominous_pulse" },
+    { "id": 1, "name": "第一幕 · 算力霸权与百模入局", "musicMood": "ticking_tension" },
+    { "id": 2, "name": "第二幕 · 破壁时刻", "musicMood": "epic_breakthrough" },
+    { "id": 3, "name": "第三幕 · 2026 巅峰对决", "musicMood": "symphonic_clash" },
+    { "id": 4, "name": "第四幕 · 2026 现象级产品核爆", "musicMood": "cyber_drive" },
+    { "id": 5, "name": "尾声 · 纪元之上", "musicMood": "sunrise_finale" }
+  ],
+  "scenes": [
+    {
+      "id": "s01", "act": 0, "preGap": 1.3, "postHold": 0.6,
+      "backdrop": "neural_web", "layout": "hero_year",
+      "tts": "2017年，一篇论文，点燃了Transformer的星火。",
+      "subtitle": "2017 年，一篇论文点燃了 Transformer 的星火。",
+      "sfx": [{ "offset": 0.0, "type": "spark", "strength": 0.7 }],
+      "data": { "headline": "2017", "kicker": "ATTENTION IS ALL YOU NEED", "sub": "Transformer 架构诞生 · 现代大模型纪元第一缕星火", "accent": "primary" }
+    },
+    {
+      "id": "s02", "act": 0, "preGap": 0.9, "postHold": 0.6,
+      "backdrop": "iron_curtain", "layout": "split_compare",
+      "tts": "2022年底，当芯片禁令落下铁幕，ChatGPT在五天内引爆全球。",
+      "subtitle": "2022 年底，当芯片禁令落下铁幕，ChatGPT 在五天内引爆全球。",
+      "sfx": [
+        { "offset": -0.25, "type": "boom", "strength": 1.0, "color": "primary" },
+        { "offset": 2.4, "type": "riser_hit", "strength": 0.95, "color": "primary" }
+      ],
+      "data": {
+        "left": {
+          "badge": "2022.10 · 算力铁幕落下",
+          "title": "芯片出口管制",
+          "line1": "NVIDIA A100 / H100 高端算力封锁升级",
+          "line2": "中美大模型从此走向两条截然不同的演化道路",
+          "showBar": true,
+          "accent": "danger"
+        },
+        "right": {
+          "badge": "2022.11 · 生成式 AI 奇点",
+          "title": "ChatGPT 引爆全球",
+          "counterTarget": 1000000,
+          "note": "仅用 5 天突破百万用户 · 改写人类软件史",
+          "accent": "primary"
+        }
+      }
+    },
+    {
+      "id": "s03", "act": 0, "preGap": 0.7, "postHold": 2.4,
+      "backdrop": "bipolar_pillars", "layout": "title_monument",
+      "tts": "一场决定人类文明加速方向的双极竞速，正式打响。",
+      "subtitle": "一场决定人类文明加速方向的双极竞速，正式打响。",
+      "sfx": [{ "offset": "end+0.2", "type": "braam", "strength": 1.0 }],
+      "data": { "title": "双 极 纪 元", "subtitle": "2022 — 2026 · 中美大模型发展史 × 现象级 AI 编年史" }
+    },
+    {
+      "id": "s04", "act": 1, "preGap": 0.7, "postHold": 0.7,
+      "backdrop": "cyber_towers", "backdropOptions": { "focus": "left" }, "layout": "milestone_list",
+      "tts": "2023到2024，硅谷手握绝对算力霸权。GPT-4震撼世界，Sora重塑视觉，Claude 3.5统治代码，o1开启慢思考推理纪元。",
+      "subtitle": "2023–2024，硅谷手握绝对算力霸权：GPT-4、Sora、Claude 3.5、o1 开启“慢思考”推理纪元。",
+      "sfx": [{ "offset": -0.2, "type": "whoosh", "strength": 0.8 }],
+      "data": {
+        "side": "right", "accent": "primary",
+        "badge": "2023 — 2024 · 美国硅谷阵营",
+        "title": "算力霸权与闭源领跑",
+        "subtitle": "万卡 / 十万卡 GPU 集群军备竞赛全面拉开",
+        "items": [
+          { "tag": "2023.03", "title": "GPT-4 · Claude · Gemini", "desc": "多模态与推理标杆确立，闭源护城河高筑" },
+          { "tag": "2024.02", "title": "OpenAI Sora", "desc": "引爆世界模拟器与 AI 视频生成想象" },
+          { "tag": "2024.06", "title": "Claude 3.5 Sonnet", "desc": "彻底确立开发者编程口碑第一梯队" },
+          { "tag": "2024.09", "title": "OpenAI o1", "desc": "开创 Test-Time Compute “慢思考”推理范式" }
+        ]
+      }
+    },
+    {
+      "id": "s05", "act": 1, "preGap": 0.8, "postHold": 0.6,
+      "backdrop": "cyber_towers", "backdropOptions": { "focus": "right", "showCeiling": true }, "layout": "grid_cards",
+      "tts": "大洋彼岸，顶着高端芯片封锁，中国打响百模大战。文心、千问、智谱、Kimi、豆包全线入局。",
+      "subtitle": "大洋彼岸，顶着高端芯片封锁，中国打响“百模大战”——文心、千问、智谱、Kimi、豆包全线入局。",
+      "sfx": [{ "offset": -0.2, "type": "boom", "strength": 0.75 }],
+      "data": {
+        "side": "left", "accent": "secondary", "badgeColor": "danger",
+        "badge": "2023 — 2024 · 中国阵营突围",
+        "title": "芯片封锁下的“百模大战”",
+        "subtitle": "没有无限算力，就用算法效率与开源生态硬扛",
+        "items": [
+          { "title": "百度 · 文心一言", "desc": "率先吹响国内大模型号角", "color": "secondary" },
+          { "title": "阿里 · 通义千问 Qwen", "desc": "高举全球开源生态大旗", "color": "amber" },
+          { "title": "智谱 · GLM 系列", "desc": "自研基座与企业级深耕", "color": "secondary" },
+          { "title": "月之暗面 · Kimi", "desc": "20 万字超长上下文破局出圈", "color": "danger" },
+          { "title": "字节 · 豆包", "desc": "极速推向国民级 C 端体验", "color": "amber" },
+          { "title": "MiniMax · 稀宇", "desc": "原生多模态与高情商交互探索", "color": "secondary" }
+        ]
+      }
+    },
+    {
+      "id": "s06", "act": 1, "preGap": 0.7, "postHold": 1.6,
+      "backdrop": "cyber_towers", "backdropOptions": { "focus": "center", "showCore": true }, "layout": "split_compare",
+      "tts": "当时世界以为，这至少是一场落后大半年的追赶。直到2024年底，DeepSeek-V3悄然亮剑。",
+      "subtitle": "世界以为这是落后大半年的追赶——直到 2024 年底，DeepSeek-V3 悄然亮剑。",
+      "sfx": [{ "offset": "end+0.15", "type": "riser", "strength": 1.0 }],
+      "data": {
+        "left": {
+          "badge": "2024 行业共识",
+          "title": "差距：6–9 个月",
+          "line1": "硅谷普遍认为：没有顶配集群只能追随",
+          "line2": "算力封锁似乎已锁死代差上限",
+          "accent": "danger"
+        },
+        "right": {
+          "badge": "2024.12 · 风暴前夜",
+          "title": "DeepSeek-V3 亮剑",
+          "line1": "MoE 极致稀疏工程 · 极低成本逼近顶流",
+          "line2": "一个月后，算力铁幕将被彻底击碎…",
+          "showBar": true,
+          "accent": "secondary"
+        }
+      }
+    },
+    {
+      "id": "s07", "act": 2, "preGap": 0.6, "postHold": 0.8,
+      "backdrop": "wall_shatter", "layout": "impact_chart_bar",
+      "tts": "2025年1月，DeepSeek-R1横空出世。用强化学习追平前沿推理，以MIT协议彻底开源，把推理成本打穿地板。一夜之间，震碎硅谷的唯算力神话。",
+      "subtitle": "2025.01 DeepSeek-R1 开源发布：强化学习追平推理、MIT 协议打穿成本，一夜震碎“唯算力神话”。",
+      "sfx": [{ "offset": -0.35, "type": "shatter", "strength": 1.0 }],
+      "data": {
+        "badge": "2025.01 · 历史性破壁时刻",
+        "headline": "DEEPSEEK-R1",
+        "subtitle": "MIT 彻底开源 · 震碎硅谷“唯算力神话”",
+        "chartTitle": "前沿推理 API 成本断崖式重构（示意对比）",
+        "bars": [
+          { "label": "传统前沿闭源", "value": 1.0, "display": "100%", "color": "danger" },
+          { "label": "DeepSeek-R1 (MIT)", "value": 0.08, "display": "↓ >90%", "color": "secondary" }
+        ],
+        "bullets": [
+          "大规模强化学习追平前沿推理",
+          "MIT 开源权重全球疯狂复现",
+          "震动硅谷算力估值与行业范式"
+        ]
+      }
+    },
+    {
+      "id": "s08", "act": 2, "preGap": 0.8, "postHold": 1.4,
+      "backdrop": "double_helix", "layout": "impact_chart_line",
+      "tts": "整个2025，中美进入贴身肉搏。GPT-5、Claude 4、Gemini 3步步紧逼；Qwen3、Kimi、豆包、智谱全面爆发。曾经看似不可逾越的鸿沟，被压缩到了毫厘之间。",
+      "subtitle": "2025 中美贴身肉搏：GPT-5 / Claude 4 / Gemini 3 对决 Qwen3 / Kimi / 豆包 / 智谱，鸿沟骤缩至毫厘。",
+      "sfx": [
+        { "offset": -0.2, "type": "boom", "strength": 0.85 },
+        { "offset": "end+0.2", "type": "riser", "strength": 0.9 }
+      ],
+      "data": {
+        "leftSummary": {
+          "badge": "2025 美国全面反击",
+          "items": ["GPT-5 统一快慢思考", "Claude 4 编程深化", "Gemini 2.5 / 3 多模态", "Llama 4 & Grok 集群"]
+        },
+        "rightSummary": {
+          "badge": "2025 中国全面开花",
+          "items": ["Qwen3 / QwQ 统治开源榜", "Kimi k1.5 / K2 长思考", "豆包 日活率先破亿", "GLM-4.5 & MiniMax 加速"]
+        },
+        "chartTitle": "Stanford AI Index 趋势：中美前沿模型能力差距急剧收敛",
+        "xLabels": ["2023.03", "2023.12", "2024.06", "2024.12", "2025.03", "2025.12"],
+        "series": [
+          { "label": "美国前沿模型", "color": "primary", "values": [0.46, 0.56, 0.68, 0.78, 0.86, 0.96] },
+          { "label": "中国前沿模型", "color": "secondary", "values": [0.22, 0.34, 0.50, 0.70, 0.83, 0.935] }
+        ],
+        "callout": "差距缩至毫厘 (<3–5%)"
+      }
+    },
+    {
+      "id": "s09", "act": 3, "preGap": 0.6, "postHold": 0.8,
+      "backdrop": "star_constellation", "backdropOptions": { "focus": "left" }, "layout": "milestone_list",
+      "tts": "来到2026，模型军备竞赛跃升至万亿稀疏架构与自主智能体时代。美国稳守闭源灯塔：OpenAI祭出GPT-6 Astra与全双工视频模型；Anthropic以Claude Opus 5.6统治代码工程；Google Gemini 4渗透十亿级终端；Meta Muse与Grok 4.7紧追不舍。",
+      "subtitle": "2026 美国前沿：GPT-6 Astra · Claude Opus 5.6 · Gemini 4 · Meta Muse · Grok 4.7",
+      "sfx": [{ "offset": -0.25, "type": "braam", "strength": 0.9, "color": "primary" }],
+      "data": {
+        "side": "left", "accent": "primary",
+        "badge": "2026 美国前沿阵营 · 闭源灯塔",
+        "title": "全栈生态与闭源极限",
+        "items": [
+          { "tag": "OPENAI", "title": "GPT-6 Astra / 6.3 · GPT-Live-1.2", "desc": "原生 Computer Use、全双工视频与科学推理旗舰", "color": "primary" },
+          { "tag": "ANTHROPIC", "title": "Claude Opus 5.6 & Sonnet 5.6", "desc": "Fable / Mythos 多智能体突破，稳坐代码工程王座", "color": "accent" },
+          { "tag": "GOOGLE", "title": "Gemini 4 (Carbon / Neon / Helium)", "desc": "百万上下文与 Android / Workspace 全栈渗透", "color": "blue" },
+          { "tag": "META", "title": "Muse Spark Open (816B)", "desc": "超级智能实验室开源权重，42B 激活架构", "color": "primary" },
+          { "tag": "XAI", "title": "Grok 4.5 / 4.7", "desc": "超算集群驱动实时信息检索与数学推理", "color": "accent" }
+        ]
+      }
+    },
+    {
+      "id": "s10", "act": 3, "preGap": 0.9, "postHold": 0.8,
+      "backdrop": "star_constellation", "backdropOptions": { "focus": "right" }, "layout": "milestone_list",
+      "tts": "而中国军团，以开源与极致工程完成历史性并跑。DeepSeek-V4与智谱GLM-5跑通国产昇腾算力训练；Qwen4与两万八千亿参数的Kimi K3登顶开源之巅；MiniMax M4甚至把显存卸载至固态硬盘，击穿算力枷锁。",
+      "subtitle": "2026 中国军团：DeepSeek-V4 · Qwen4 · Kimi K3 (2.8T) · GLM-5 · MiniMax M4 (SSD 卸载) · Seed 2.1",
+      "sfx": [{ "offset": -0.3, "type": "boom", "strength": 1.0 }],
+      "data": {
+        "side": "right", "accent": "secondary",
+        "badge": "2026 中国军团 · 万亿稀疏 × 开源逆袭",
+        "title": "开源统御与国产算力突围",
+        "items": [
+          { "tag": "DeepSeek", "title": "V4-Pro (1.65T) · V4.1-Flash", "desc": "MIT 开源 · NVIDIA + 华为昇腾 950DT 混合算力训练", "bar": 0.68 },
+          { "tag": "阿里 Qwen", "title": "Qwen4-Max (2.4T) · 35B-A3B", "desc": "71B 激活提效 35%，单卡本地可跑前沿多模态 Agent", "bar": 0.86 },
+          { "tag": "月之暗面", "title": "Kimi K3 (2.8T) · K3.1 / K3.2", "desc": "近 3 万亿参数开源登顶，长上下文与跨芯片原生视频", "bar": 1.0, "barColor": "danger" },
+          { "tag": "智谱 GLM", "title": "GLM-5 (744B) → GLM-5.4", "desc": "国产昇腾 / MindSpore 训练 MIT 开源，代码审计惊艳", "bar": 0.45 },
+          { "tag": "MiniMax", "title": "MiniMax M3 → M4 (MSA2)", "desc": "KV Cache 卸载至 SSD 固态硬盘，打破 HBM 显存枷锁", "bar": 0.52 },
+          { "tag": "字节 Seed", "title": "Seed 2.1 · Seedance 2.5", "desc": "低延迟多模态企业 Agent + 音画视频双线领跑", "bar": 0.58 }
+        ]
+      }
+    },
+    {
+      "id": "s11", "act": 3, "preGap": 0.7, "postHold": 1.6,
+      "backdrop": "star_constellation", "backdropOptions": { "focus": "collision" }, "layout": "split_compare",
+      "tts": "一个拼资本与闭源极限，一个拼开源生态与工程奇迹。AI，正式进入双极时代。",
+      "subtitle": "一个拼资本与闭源极限，一个拼开源生态与工程奇迹——AI 正式进入双极时代。",
+      "sfx": [
+        { "offset": -0.2, "type": "braam", "strength": 0.95 },
+        { "offset": "end+0.25", "type": "glitch", "strength": 1.0 }
+      ],
+      "data": {
+        "topHeadline": "从单极垄断，走向双极并跑",
+        "left": {
+          "title": "US · 闭源极限",
+          "line1": "万亿资本 × 顶级算力集群",
+          "line2": "综合闭源基准保持个位数微弱领先",
+          "line3": "定义全球企业级 Agent 商业标准",
+          "accent": "primary"
+        },
+        "right": {
+          "title": "CN · 开源奇迹",
+          "line1": "万亿 MoE 稀疏架构 × 极致工程",
+          "line2": "国产算力与 SSD 卸载突破封锁",
+          "line3": "席卷全球开源榜与 OpenRouter 调用",
+          "accent": "secondary"
+        }
+      }
+    },
+    {
+      "id": "s12", "act": 4, "preGap": 0.6, "postHold": 0.7,
+      "backdrop": "cyber_arena", "backdropOptions": { "prop": "claw" }, "layout": "hero_stat_card",
+      "tts": "但2026年真正引爆全网的，不只是参数，而是AI彻底走出了对话框。春季，一只开源小龙虾OpenClaw血洗GitHub，星标狂飙近三十八万八千，引爆全民养虾热。AI第一次直接接管你的电脑与聊天软件，替你干活。",
+      "subtitle": "#1 OpenClaw“养虾热”：GitHub 飙近 388,000★，本地个人 Agent 首次直接接管电脑与聊天软件。",
+      "sfx": [{ "offset": -0.2, "type": "boom", "strength": 1.0 }],
+      "data": {
+        "accent": "danger",
+        "badge": "2026 爆款 #01 · 个人 AGENT 元年",
+        "title": "OPENCLAW",
+        "subtitle": "全民“养虾热”席卷全球",
+        "statLabel": "GITHUB STARS // FASTEST OPEN-SOURCE RISE",
+        "statPrefix": "★ ",
+        "statTarget": 388000,
+        "bullets": [
+          "独立开发者开源小龙虾，直连本地终端、文件与微信/WhatsApp",
+          "引发全球 Mac Mini 买爆“养虾”潮，AI 首次真正接管电脑",
+          "开发者加入 OpenAI，项目移交开源基金会，引爆 Agent 落地"
+        ]
+      }
+    },
+    {
+      "id": "s13", "act": 4, "preGap": 0.7, "postHold": 0.7,
+      "backdrop": "cyber_arena", "backdropOptions": { "prop": "code_screens" }, "layout": "terminal_demo",
+      "tts": "开发者圈，Claude Code改写了软件工程。AI自主读代码、改架构、跑测试，还能一键路由国产模型。",
+      "subtitle": "#2 Claude Code：从补全几行代码到全栈自主交付，社区更打通 DeepSeek / Qwen / Kimi 多模型路由。",
+      "sfx": [{ "offset": -0.2, "type": "glitch", "strength": 0.85 }],
+      "data": {
+        "accent": "green",
+        "badge": "2026 爆款 #02 · 代理式编程颠覆",
+        "title": "CLAUDE CODE",
+        "subtitle": "从补全几行代码 → 自主接管整个软件工程",
+        "logs": [
+          { "at": 0.08, "color": "primary", "text": "$ claude \"重构支付模块并完成端到端视觉验证\"" },
+          { "at": 0.22, "color": "muted", "text": "▸ Scanning 184 source files & Xcode / IDE tree..." },
+          { "at": 0.36, "color": "secondary", "text": "▸ Fixed race condition -> Patched 12 files cleanly" },
+          { "at": 0.52, "color": "green", "text": "✓ Unit & visual UI checks: 48/48 PASSED (14.2s)" },
+          { "at": 0.68, "color": "accent", "text": "⚡ Router: Claude 5.6 / DeepSeek-V4 / Qwen4 / Kimi" }
+        ],
+        "pills": [
+          { "text": "Anthropic Claude", "color": "green" },
+          { "text": "DeepSeek 路由", "color": "secondary" },
+          { "text": "Qwen4 路由", "color": "amber" },
+          { "text": "Kimi K3 路由", "color": "primary" }
+        ]
+      }
+    },
+    {
+      "id": "s14", "act": 4, "preGap": 0.7, "postHold": 0.7,
+      "backdrop": "cyber_arena", "backdropOptions": { "prop": "audio_crown" }, "layout": "metric_stack",
+      "tts": "创作圈，字节Seedance 2.0与可灵4.0，实现导演级控镜与原生音画同步，一人，就是一支好莱坞剧组。",
+      "subtitle": "#3 Seedance 2.0 / 2.5 × 可灵 4.0：导演级控镜 + 原生音画同步，一人即剧组。",
+      "sfx": [{ "offset": -0.2, "type": "whoosh", "strength": 0.85 }],
+      "data": {
+        "accent": "pink",
+        "badge": "2026 爆款 #03 · 多模态影视核爆",
+        "title": "SEEDANCE 2.0 × 可灵 4.0",
+        "items": [
+          { "title": "统一多模态输入", "stat": "4 合 1", "desc": "文本 + 图像 + 音频 + 视频 联合控制导演级镜头语言", "color": "pink" },
+          { "title": "原生音画同步", "stat": "毫秒咬合", "desc": "双耳声场、精准音效与画面光影一次联合生成", "color": "accent" },
+          { "title": "长时高画质演进", "stat": "30s · 4K", "desc": "Seedance 2.5 / 2.6 与 Kling 4.0 引领独立制片革命", "color": "secondary" }
+        ],
+        "footerQuote": "“一人，就是一支好莱坞剧组”"
+      }
+    },
+    {
+      "id": "s15", "act": 4, "preGap": 0.7, "postHold": 0.7,
+      "backdrop": "cyber_arena", "backdropOptions": { "prop": "orbital_rings" }, "layout": "metric_stack",
+      "tts": "消费端，春节引爆超级入口大战。阿里千问打通外卖、购物与出行办事闭环，豆包坐稳亿级日活，Gemini全球月活突破七点五亿。",
+      "subtitle": "#4 超级入口元年：阿里千问打通办事闭环 · 豆包日活破亿 · Google Gemini 全球月活破 7.5 亿。",
+      "sfx": [{ "offset": -0.2, "type": "boom", "strength": 0.85 }],
+      "data": {
+        "accent": "secondary",
+        "badge": "2026 爆款 #04 · 超级 C 端入口元年",
+        "title": "从“聊天问答”跃迁至“办事闭环”",
+        "items": [
+          { "title": "阿里 · 千问 APP", "stat": "一句话下单", "desc": "春节引爆千万级下载，打通淘宝、支付宝、飞猪、高德点外卖订机票", "color": "amber" },
+          { "title": "字节 · 豆包", "stat": "日活破 1 亿", "desc": "串联抖音内容与电商消费场景，国内高频国民级 AI 超级入口", "color": "primary" },
+          { "title": "Google · Gemini", "statPrefix": "月活破 ", "statTarget": 7.5, "statSuffix": " 亿", "decimals": 1, "desc": "深度融于 Android 与 Workspace，MCP 跨平台生态协同标准", "color": "accent" }
+        ]
+      }
+    },
+    {
+      "id": "s16", "act": 4, "preGap": 0.7, "postHold": 1.8,
+      "backdrop": "cyber_arena", "backdropOptions": { "prop": "ar_glasses" }, "layout": "metric_stack",
+      "tts": "而在CES掀起的百镜大战里，AI眼镜与随身录音别针全面走量。人工智能，终于长出了眼睛和耳朵。",
+      "subtitle": "#5“百镜大战”与随身 AI：0.8 秒百语翻译 AI 眼镜 + Plaud NotePin，AI 长出眼睛与耳朵。",
+      "sfx": [
+        { "offset": -0.2, "type": "spark", "strength": 0.85 },
+        { "offset": "end+0.2", "type": "riser", "strength": 1.0 }
+      ],
+      "data": {
+        "accent": "primary",
+        "badge": "2026 爆款 #05 · AI 硬件走量元年",
+        "title": "“百镜大战”与随身 AI",
+        "items": [
+          { "title": "AI 智能眼镜", "stat": "0.8s 翻译", "desc": "百语种极低延迟实时同传，华为 / 小米 / 中国供应链引爆走量", "color": "green" },
+          { "title": "第一视角 AR", "stat": "1st-POV", "desc": "所见即所问，AI 实时识别现实世界并浮现提示", "color": "primary" },
+          { "title": "Plaud NotePin", "stat": "随身记忆", "desc": "极轻随身录音别针，自动转写并提炼结构化会议行动项", "color": "secondary" }
+        ],
+        "footerQuote": "AI 脱离屏幕，长出眼睛与耳朵"
+      }
+    },
+    {
+      "id": "s17", "act": 5, "preGap": 0.8, "postHold": 0.9,
+      "backdrop": "orbital_earth", "layout": "timeline_ribbon",
+      "tts": "短短四年，我们见证了人类史上最狂飙的技术竞速。从硅谷的算力高塔，到东方的开源浪潮；从笨拙的聊天机器人，到无处不在的自主智能体。",
+      "subtitle": "短短四年，从硅谷算力高塔到东方开源浪潮，从聊天机器人到无处不在的自主智能体。",
+      "sfx": [{ "offset": -0.3, "type": "braam", "strength": 0.8 }],
+      "data": { "steps": ["2022 · 对话框", "2025 · 推理破壁", "2026 · 智能体与物理世界"] }
+    },
+    {
+      "id": "s18", "act": 5, "preGap": 0.8, "postHold": 5.2,
+      "backdrop": "orbital_earth", "backdropOptions": { "sunrise": true }, "layout": "finale_title",
+      "tts": "2026年不是终点。当每一台设备都拥有智慧，当每一个普通人都能调度一支AI军团——新的文明纪元，才刚刚开始。",
+      "subtitle": "2026 不是终点——当每个普通人都能调度一支 AI 军团，新的文明纪元，才刚刚开始。",
+      "sfx": [{ "offset": "end+0.4", "type": "braam", "strength": 0.95 }],
+      "data": {
+        "kicker": "2026：当 AI 走出对话框",
+        "headline": "新的文明纪元，才刚刚开始",
+        "footer": "BIPOLAR ERA: AI 2026 CHRONICLE · DATA AS OF DEC 2026 · GENERATED WITH CINEGEN"
+      }
+    }
+  ]
+}

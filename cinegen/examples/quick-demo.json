@@ -1,0 +1,111 @@
+{
+  "title": "量子跃迁：从比特到算力新纪元",
+  "subtitle": "CineGen 通用 3D 视频工具链 · 16:9 & 9:16 双画幅演示样例",
+  "aspect": "16:9",
+  "fps": 30,
+  "brandLeft": "CINEGEN DEMO // QUANTUM ERA",
+  "brandBottomLeft": "QUANTUM COMPUTING · PROCEDURAL 3D FILM",
+  "brandBottomRight": "CINEGEN TOOLCHAIN · 1080P 30FPS",
+  "voice": {
+    "mode": "edge",
+    "name": "zh-CN-YunjianNeural",
+    "rate": "+8%",
+    "pitch": "-3Hz"
+  },
+  "palette": {
+    "primary": "#22D3EE",
+    "secondary": "#FFB020",
+    "danger": "#FF4D5E",
+    "accent": "#A78BFA"
+  },
+  "acts": [
+    { "id": 0, "name": "序幕 · 量子叠加", "musicMood": "ominous_pulse" },
+    { "id": 1, "name": "破壁 · 算力奇点", "musicMood": "epic_breakthrough" },
+    { "id": 2, "name": "尾声 · 星辰大海", "musicMood": "sunrise_finale" }
+  ],
+  "scenes": [
+    {
+      "id": "q01",
+      "act": 0,
+      "preGap": 0.6,
+      "postHold": 0.9,
+      "backdrop": "bipolar_pillars",
+      "layout": "title_monument",
+      "tts": "当经典比特触及物理极限，量子计算正撕开算力的新维度。",
+      "subtitle": "当经典比特触及物理极限，量子计算正撕开算力的新维度。",
+      "sfx": [{ "offset": "end+0.15", "type": "braam", "strength": 0.95 }],
+      "data": {
+        "title": "量 子 跃 迁",
+        "subtitle": "从 0 与 1，到叠加态的无限可能"
+      }
+    },
+    {
+      "id": "q02",
+      "act": 1,
+      "preGap": 0.4,
+      "postHold": 0.7,
+      "backdrop": "wall_shatter",
+      "layout": "impact_chart_bar",
+      "tts": "纠错量子比特跨越关键阈值，经典超算万年难题被瞬间击穿。",
+      "subtitle": "纠错量子比特跨越阈值，经典超算万年难题被瞬间击穿。",
+      "sfx": [{ "offset": -0.25, "type": "shatter", "strength": 1.0 }],
+      "data": {
+        "badge": "QUANTUM SUPREMACY",
+        "headline": "1,000+ QUBITS",
+        "subtitle": "指数级并行态 · 打破经典算力天花板",
+        "chartTitle": "特定分子模拟耗时对比（示意）",
+        "bars": [
+          { "label": "经典超级计算机", "value": 1.0, "display": "10,000 年", "color": "danger" },
+          { "label": "容错量子处理器", "value": 0.08, "display": "几分钟", "color": "secondary" }
+        ],
+        "bullets": [
+          "叠加态与量子纠缠实现指数级状态空间",
+          "表面码逻辑比特错误率跨过历史拐点",
+          "重塑新药研发、材料科学与密码学版图"
+        ]
+      }
+    },
+    {
+      "id": "q03",
+      "act": 1,
+      "preGap": 0.5,
+      "postHold": 0.7,
+      "backdrop": "cyber_arena",
+      "backdropOptions": { "prop": "crystal_core" },
+      "layout": "hero_stat_card",
+      "tts": "这是由 CineGen 声明式脚本自动生成的三D视频，支持横屏与竖屏一键切换。",
+      "subtitle": "由 CineGen 声明式脚本自动生成，16:9 与 9:16 一键切换。",
+      "sfx": [{ "offset": -0.15, "type": "glitch", "strength": 0.85 }],
+      "data": {
+        "badge": "CINEGEN ENGINE",
+        "title": "1 JSON → MP4",
+        "subtitle": "全自动 3D 渲染 × 电影配乐 × 神经配音",
+        "statLabel": "RENDER PIPELINE // ZERO DROPPED FRAMES",
+        "statTarget": 1080,
+        "statSuffix": "P HD",
+        "bullets": [
+          "9 大程序化 WebGL 3D 舞台自由组合",
+          "12 套双画幅响应式动态排版与数据图表",
+          "一行命令全自动出片，产物与 Git 彻底隔离"
+        ]
+      }
+    },
+    {
+      "id": "q04",
+      "act": 2,
+      "preGap": 0.6,
+      "postHold": 2.6,
+      "backdrop": "orbital_earth",
+      "backdropOptions": { "sunrise": true },
+      "layout": "finale_title",
+      "tts": "写下你的故事，剩下的，交给代码。",
+      "subtitle": "写下你的故事，剩下的，交给代码。",
+      "sfx": [{ "offset": "end+0.25", "type": "braam", "strength": 0.88 }],
+      "data": {
+        "kicker": "QUANTUM & BEYOND",
+        "headline": "写下故事，即刻成片",
+        "footer": "POWERED BY CINEGEN · DATA-DRIVEN 3D VIDEO ENGINE"
+      }
+    }
+  ]
+}

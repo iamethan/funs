@@ -1,0 +1,11 @@
+# 渲染输出与中间缓存（不入 git）
+output/
+.work/
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.wav
+*.mp3
+*.m4a
+*.aiff

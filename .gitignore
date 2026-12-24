@@ -21,3 +21,15 @@ __pycache__/
 .env.*
 *.pem
 *.key
+
+# 视频生成工具链产物（永远不提交到 git，只保留工具与脚本）
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.wav
+*.mp3
+*.m4a
+*.aiff
+cinegen/output/
+cinegen/.work/
