@@ -1,7 +1,4 @@
-// Chrome CDP 真实双击 file:// 验证脚本：
-// 1. 零报错、零未捕获异常校验
-// 2. 运行内置 25 关逻辑与 l/I 像素级字形辨识测试
-// 3. 真实交互通关测试 + 关键画面截图输出供视觉审查
+// Chrome CDP 真实 file:// 全景验证脚本（8 款现实爆款名车特写 + 4 类物理障碍实拍 + 0 报错检验）
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -78,9 +75,7 @@ class CDP {
       returnByValue: true,
       awaitPromise: true,
     });
-    if (res.exceptionDetails) {
-      throw new Error('JS Exception: ' + JSON.stringify(res.exceptionDetails));
-    }
+    if (res.exceptionDetails) throw new Error('JS Exception: ' + JSON.stringify(res.exceptionDetails));
     return res.result ? res.result.value : undefined;
   }
   async shot(name) {
@@ -128,112 +123,109 @@ try {
     mobile: false,
   });
 
-  // 等待 __game 就绪
   for (let i = 0; i < 40; i++) {
-    const ok = await cdp.eval('Boolean(window.__game)');
-    if (ok) break;
+    if (await cdp.eval('Boolean(window.__game)')) break;
     await new Promise((r) => setTimeout(r, 150));
   }
   await cdp.eval('window.__game.step(0.6)');
 
-  // 1. 截主菜单图
-  await cdp.shot('01_menu');
   const initState = await cdp.eval('window.__game.state()');
   console.log('Init state:', JSON.stringify(initState));
 
-  // 2. 运行完整内置自测套件（词库 + 25关机器人 + l/I 字形像素区分检测）
+  // 1. 主菜单（默认小米 SU7 Ultra 闪电黄）
+  await cdp.shot('01_menu_su7');
+
+  // 2. 运行全量自测（含 8 车全免费切换 + 物理障碍刚体碎片 + 25 关机器人 + l/I 像素校验）
   const testRes = await cdp.eval('window.__game.runSelfTest()');
   console.log('SelfTest:', JSON.stringify(testRes));
   if (!testRes.ok) throw new Error('SelfTest failed: ' + testRes.failures.join('; '));
 
-  // 3. 截指法教学卡（重点查看 l vs i 对比区）
-  await cdp.eval('window.__game.app.showModal("tutorial"); window.__game.step(0.2);');
-  await cdp.shot('02_tutorial');
-  await cdp.eval('window.__game.app.closeModal()');
+  // 3. 360° 全免费车库逐车特写巡礼
+  const showcaseCars = [
+    ['porsche911', '02_garage_porsche911'],
+    ['lambo', '03_garage_lambo'],
+    ['bugatti', '04_garage_bugatti'],
+    ['g63', '05_garage_g63'],
+    ['cybertruck', '06_garage_cybertruck'],
+  ];
+  await cdp.eval('window.__game.openGarage("car")');
+  for (const [cid, shotName] of showcaseCars) {
+    await cdp.eval(`
+      window.__game.app.store.equip('car', '${cid}');
+      window.__game.app.garageScene.setCustomization(window.__game.app.store.getCustomization(), false);
+      window.__game.app.garageScene.setCameraPreset('hero');
+      window.__game.app.garageScene.autoRotate = false;
+      window.__game.app._renderUI();
+      window.__game.step(1.2);
+    `);
+    await cdp.shot(shotName);
+  }
 
-  // 4. 截 360° 3D 改装车库（给钱试买并装备 F1 + 拉花 + GT大尾翼 + 试喷氮气）
-  await cdp.eval(`
-    window.__game.app.store.data.coins = 2500;
-    window.__game.openGarage('car');
-    window.__game.app.store.buyOrEquip('car', 'f1');
-    window.__game.app.store.buyOrEquip('paint', 'electric-blue');
-    window.__game.app.store.buyOrEquip('livery', 'lightning');
-    window.__game.app.store.buyOrEquip('spoiler', 'gtwing');
-    window.__game.app.store.buyOrEquip('rim', 'gold');
-    window.__game.app.garageScene.setCustomization(window.__game.app.store.getCustomization(), false);
-    window.__game.app.garageScene.triggerNitroPreview();
-    window.__game.app._renderUI();
-    window.__game.step(0.5);
-  `);
-  await cdp.shot('03_garage_f1');
-
-  // 5. 阳光小镇 1-2：演示 l vs i 误按防混淆提示横幅！
-  await cdp.eval(`
+  // 4. 物理实拍 A：小米 SU7 Ultra 在阳光小镇撞碎红白栅栏 & 橙白雪糕筒刚体飞溅瞬间！
+  await cdp.eval(`{
+    window.__game.app.store.equip('car', 'su7');
     window.__game.startLevel('1-2', { skipTutorial: true, skipCountdown: true, seed: 42 });
-    // 强制当前题设为小写 l 并故意按错成 i 触发防混淆纠错横幅
-    window.__game.app.race.typing.items[0] = { kind: 'letter', target: 'l', display: 'l', hintMode: 'full', meaning: '小写 l (带小弯钩 · 右手无名指)' };
-    window.__game.app.race.typing.charIndex = 0;
-    window.__game.handleKey('i');
-    window.__game.step(0.4);
-  `);
-  await cdp.shot('04_race_sunny_li_hint');
+    const r = window.__game.app.race;
+    const fObs = r.obstacles.find((o) => o.type === 'fence');
+    r.playerZ = fObs.z - 2.0;
+    r.targetZ = fObs.z + 30;
+    r.speed = 32;
+    fObs.cleared = true;
+    r._smashObstacle(fObs);
+    window.__game.step(0.28);
+  }`);
+  await cdp.shot('07_physics_fence_smash');
 
-  // 6. 海滨高速 2-3 英文单词（触发连击与高速行驶）
-  await cdp.eval(`
+  // 5. 物理实拍 B：保时捷 911 GT3 RS 在海滨高速前方可见三级阶梯跳台！
+  await cdp.eval(`{
+    window.__game.app.store.equip('car', 'porsche911');
     window.__game.startLevel('2-3', { skipTutorial: true, skipCountdown: true, seed: 123 });
-    for (let i = 0; i < 11; i++) {
-      const ch = window.__game.app.race.typing.expectedChar;
-      if (ch) window.__game.handleKey(ch);
-      window.__game.step(0.18);
-    }
-    window.__game.step(0.4);
-  `);
-  await cdp.shot('05_race_coastal_en');
+    const r = window.__game.app.race;
+    const rampObs = r.obstacles.find((o) => o.type === 'step_ramp');
+    r.playerZ = rampObs.z - 22;
+    r.targetZ = rampObs.z + 40;
+    r.speed = 40;
+    window.__game.step(0.32);
+  }`);
+  await cdp.shot('08_physics_step_ramp');
 
-  // 7. 霓虹都市 4-4 隐藏拼音盲打挑战
-  await cdp.eval(`
-    window.__game.app.store.buyOrEquip('car', 'muscle');
-    window.__game.app.store.buyOrEquip('paint', 'cyber-purple');
+  // 6. 物理实拍 C：兰博基尼 Revuelto 在红白升降道闸前抬杆放行瞬间（霓虹都市盲打！）
+  await cdp.eval(`{
+    window.__game.app.store.equip('car', 'lambo');
     window.__game.startLevel('4-4', { skipTutorial: true, skipCountdown: true, seed: 77 });
-    for (let i = 0; i < 6; i++) {
-      const ch = window.__game.app.race.typing.expectedChar;
-      if (ch) window.__game.handleKey(ch);
-      window.__game.step(0.2);
-    }
-    window.__game.step(0.35);
-  `);
-  await cdp.shot('06_race_neon_blind');
+    const r = window.__game.app.race;
+    const gObs = r.obstacles.find((o) => o.type === 'gate');
+    r.playerZ = gObs.z - 14;
+    r.targetZ = gObs.z + 30;
+    r.speed = 34;
+    gObs.cleared = true;
+    gObs.hinge.triggerOpen();
+    window.__game.step(0.24);
+  }`);
+  await cdp.shot('09_physics_gate_neon');
 
-  // 8. 雪山巅峰 5-5 终极 Boss 战 & 完整通关结算截图
-  await cdp.eval(`
-    window.__game.app.store.buyOrEquip('car', 'monster');
-    window.__game.app.store.buyOrEquip('paint', 'flame-red');
+  // 7. 跑完 5-5 雪山巅峰 Boss 战：分别截取冲线后滑行庆祝瞬间（确认赛车稳稳居中在镜头内！）与结算奖杯页
+  await cdp.eval(`{
+    window.__game.app.store.equip('car', 'f1');
     window.__game.startLevel('5-5', { skipTutorial: true, skipCountdown: true, seed: 88 });
-    for (let i = 0; i < 8; i++) {
-      const ch = window.__game.app.race.typing.expectedChar;
-      if (ch) window.__game.handleKey(ch);
-      window.__game.step(0.18);
-    }
-    window.__game.step(0.3);
-  `);
-  await cdp.shot('07_race_alpine_boss');
-
-  // 打完 5-5 触发结算弹窗
-  await cdp.eval(`
     let guard = 0;
     while (window.__game.app.race.phase === 'racing' && guard++ < 400) {
       const ch = window.__game.app.race.typing.expectedChar;
       if (ch) window.__game.handleKey(ch);
       window.__game.step(0.12);
     }
-    window.__game.step(4.5);
-  `);
+    while (window.__game.app.race.phase !== 'finished' && guard++ < 600) {
+      window.__game.step(0.05);
+    }
+    window.__game.step(0.85);
+  }`);
+  await cdp.shot('09b_finish_victory_coast');
+  await cdp.eval('window.__game.step(2.5)');
   const endState = await cdp.eval('window.__game.state()');
   console.log('After 5-5 win:', JSON.stringify(endState));
-  if (endState.modal !== 'result') throw new Error('Expected result modal after finishing 5-5, got ' + endState.modal);
-  await cdp.shot('08_result_modal');
+  if (endState.modal !== 'result') throw new Error('Expected result modal, got ' + endState.modal);
+  await cdp.shot('10_result_trophy');
 
-  // 检查控制台异常事件
   const exceptions = cdp.events.filter(
     (e) =>
       e.method === 'Runtime.exceptionThrown' ||

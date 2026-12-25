@@ -1,29 +1,25 @@
-// 玩家存档与车库、关卡进度、错题本管理（自动兼容 file:// 无 localStorage 降级）
+// 玩家存档管理：全部现实名车与改装件 100% 免费全解锁，专注星星奖杯、极速纪录与错题本
 import { CONFIG } from '../config.js';
 import { LEVELS } from '../data/levels.js';
-import { PLAYER_CARS, PAINTS, LIVERIES, SPOILERS, RIMS, NITROS } from '../data/cars.js';
+import { PLAYER_CARS, PAINTS, LIVERIES, SPOILERS, RIMS, NITROS, getCarById } from '../data/cars.js';
 
 function createDefaultState() {
+  const starter = PLAYER_CARS[0];
   return {
-    version: 1,
-    coins: 60, // 新手启动资金，方便很快体验第一次改装乐趣
-    stars: {}, // { '1-1': 3, ... }
+    version: 2,
+    stars: {},          // { '1-1': 3, ... }
     bestKps: {},
+    topSpeedKmh: 0,
+    bossTrophies: {},   // { '1-5': true, ... }
     tutorialSeen: false,
-    ownedCars: ['hatch'],
-    equippedCar: 'hatch',
-    ownedPaints: ['flame-red', 'electric-blue'],
-    equippedPaint: 'flame-red',
-    ownedLiveries: ['none'],
+    equippedCar: starter.id,
+    equippedPaint: starter.defaultPaint,
     equippedLivery: 'none',
-    ownedSpoilers: ['none'],
-    equippedSpoiler: 'none',
-    ownedRims: ['alloy'],
-    equippedRim: 'alloy',
-    ownedNitros: ['plasma-blue'],
+    equippedSpoiler: starter.defaultSpoiler || 'none',
+    equippedRim: starter.defaultRim || 'alloy',
     equippedNitro: 'plasma-blue',
-    wrongKeys: {},      // { l: 4, i: 3, ... }
-    wrongItems: [],     // 最近打错的词/字，供维修站特训
+    wrongKeys: {},
+    wrongItems: [],
     endlessBestWords: 0,
     endlessBestMeters: 0,
     settings: { ...CONFIG.defaultSettings },
@@ -42,12 +38,17 @@ export class Store {
       const raw = window.localStorage.getItem(CONFIG.storageKey);
       if (!raw) return def;
       const parsed = JSON.parse(raw);
+      const validCar = PLAYER_CARS.some((c) => c.id === parsed.equippedCar) ? parsed.equippedCar : def.equippedCar;
+      const validPaint = PAINTS.some((p) => p.id === parsed.equippedPaint) ? parsed.equippedPaint : def.equippedPaint;
       return {
         ...def,
         ...parsed,
+        equippedCar: validCar,
+        equippedPaint: validPaint,
         settings: { ...def.settings, ...(parsed.settings || {}) },
         stars: { ...(parsed.stars || {}) },
         bestKps: { ...(parsed.bestKps || {}) },
+        bossTrophies: { ...(parsed.bossTrophies || {}) },
         wrongKeys: { ...(parsed.wrongKeys || {}) },
         wrongItems: Array.isArray(parsed.wrongItems) ? parsed.wrongItems : [],
       };
@@ -78,6 +79,10 @@ export class Store {
     return LEVELS.length * 3;
   }
 
+  get trophyCount() {
+    return Object.values(this.data.bossTrophies).filter(Boolean).length;
+  }
+
   isLevelUnlocked(levelId) {
     if (this.data.settings.unlockAll) return true;
     const idx = LEVELS.findIndex((l) => l.id === levelId);
@@ -103,50 +108,38 @@ export class Store {
   }
 
   recordRaceResult(result, level) {
-    // 合并错键与错词进维修站错题本
     for (const [k, cnt] of Object.entries(result.mistakeKeys || {})) {
       this.data.wrongKeys[k] = (this.data.wrongKeys[k] || 0) + cnt;
     }
     if (result.mistakeItems && result.mistakeItems.length > 0) {
       const existingMap = new Map();
-      for (const it of this.data.wrongItems) {
-        existingMap.set(`${it.kind}:${it.hanzi || it.target}`, it);
-      }
-      for (const it of result.mistakeItems) {
-        existingMap.set(`${it.kind}:${it.hanzi || it.target}`, it);
-      }
+      for (const it of this.data.wrongItems) existingMap.set(`${it.kind}:${it.hanzi || it.target}`, it);
+      for (const it of result.mistakeItems) existingMap.set(`${it.kind}:${it.hanzi || it.target}`, it);
       this.data.wrongItems = Array.from(existingMap.values()).slice(-40);
     }
 
-    let earnedCoins = 0;
     let isNewRecord = false;
+    let newTrophy = false;
 
-    if (result.mode === 'campaign') {
-      if (result.won) {
-        const prevStars = this.data.stars[level.id] || 0;
-        const mult = level.isBoss ? 2 : 1;
-        if (prevStars === 0) {
-          earnedCoins = CONFIG.firstClearCoins[result.stars] * mult;
-        } else if (result.stars > prevStars) {
-          earnedCoins = (CONFIG.firstClearCoins[result.stars] - CONFIG.firstClearCoins[prevStars]) * mult + CONFIG.repeatClearCoins;
-        } else {
-          earnedCoins = CONFIG.repeatClearCoins;
-        }
-        earnedCoins += result.overdriveCount * CONFIG.overdriveBonusCoin;
-        if (result.stars > prevStars) {
-          this.data.stars[level.id] = result.stars;
-          isNewRecord = true;
-        }
-        if ((this.data.bestKps[level.id] || 0) < result.kps) {
-          this.data.bestKps[level.id] = Number(result.kps.toFixed(2));
-        }
-      } else {
-        // 哪怕没赢，只要有认真打字也给少量鼓励修车费
-        earnedCoins = Math.min(15, Math.floor(result.correctKeys / 4));
+    if (result.maxSpeedKmh && result.maxSpeedKmh > (this.data.topSpeedKmh || 0)) {
+      this.data.topSpeedKmh = result.maxSpeedKmh;
+    }
+
+    if (result.mode === 'campaign' && result.won) {
+      const prevStars = this.data.stars[level.id] || 0;
+      if (result.stars > prevStars) {
+        this.data.stars[level.id] = result.stars;
+        isNewRecord = true;
+      }
+      if ((this.data.bestKps[level.id] || 0) < result.kps) {
+        this.data.bestKps[level.id] = Number(result.kps.toFixed(2));
+        isNewRecord = true;
+      }
+      if (level.isBoss && !this.data.bossTrophies[level.id]) {
+        this.data.bossTrophies[level.id] = true;
+        newTrophy = true;
       }
     } else if (result.mode === 'drill') {
-      earnedCoins = CONFIG.drillCompleteCoins + result.overdriveCount * 5;
-      // 维修站完成特训后，减轻已攻克字母的错误权重
       if (result.accuracy >= 0.85) {
         for (const k of Object.keys(this.data.wrongKeys)) {
           this.data.wrongKeys[k] = Math.max(0, this.data.wrongKeys[k] - 2);
@@ -154,7 +147,6 @@ export class Store {
         }
       }
     } else if (result.mode === 'endless') {
-      earnedCoins = result.completedWords * CONFIG.endlessCoinsPerWord + result.overdriveCount * CONFIG.overdriveBonusCoin;
       if (result.completedWords > this.data.endlessBestWords) {
         this.data.endlessBestWords = result.completedWords;
         isNewRecord = true;
@@ -164,39 +156,40 @@ export class Store {
       }
     }
 
-    this.data.coins += earnedCoins;
     this.save();
-    return { earnedCoins, isNewRecord };
+    return { isNewRecord, newTrophy };
   }
 
-  buyOrEquip(category, id) {
+  // 全部车型与配件 100% 免费，点击即刻装备！
+  equip(category, id) {
     const map = {
-      car: { list: PLAYER_CARS, owned: 'ownedCars', equipped: 'equippedCar' },
-      paint: { list: PAINTS, owned: 'ownedPaints', equipped: 'equippedPaint' },
-      livery: { list: LIVERIES, owned: 'ownedLiveries', equipped: 'equippedLivery' },
-      spoiler: { list: SPOILERS, owned: 'ownedSpoilers', equipped: 'equippedSpoiler' },
-      rim: { list: RIMS, owned: 'ownedRims', equipped: 'equippedRim' },
-      nitro: { list: NITROS, owned: 'ownedNitros', equipped: 'equippedNitro' },
+      car: { list: PLAYER_CARS, equipped: 'equippedCar' },
+      paint: { list: PAINTS, equipped: 'equippedPaint' },
+      livery: { list: LIVERIES, equipped: 'equippedLivery' },
+      spoiler: { list: SPOILERS, equipped: 'equippedSpoiler' },
+      rim: { list: RIMS, equipped: 'equippedRim' },
+      nitro: { list: NITROS, equipped: 'equippedNitro' },
     };
     const cfg = map[category];
-    if (!cfg) return { ok: false, reason: 'invalid' };
+    if (!cfg) return { ok: false };
     const item = cfg.list.find((x) => x.id === id);
-    if (!item) return { ok: false, reason: 'not_found' };
+    if (!item) return { ok: false };
 
-    const ownedArr = this.data[cfg.owned];
-    if (ownedArr.includes(id)) {
-      this.data[cfg.equipped] = id;
-      this.save();
-      return { ok: true, action: 'equipped', item };
-    }
-    if (this.data.coins < item.price) {
-      return { ok: false, reason: 'insufficient_coins', needed: item.price - this.data.coins };
-    }
-    this.data.coins -= item.price;
-    ownedArr.push(id);
     this.data[cfg.equipped] = id;
+    // 切换车型时贴心自动搭配该款名车的经典原厂色与默认尾翼/轮毂（之后仍可自由改色改装）
+    if (category === 'car') {
+      const car = getCarById(id);
+      if (car.defaultPaint) this.data.equippedPaint = car.defaultPaint;
+      if (car.defaultSpoiler != null) this.data.equippedSpoiler = car.defaultSpoiler;
+      if (car.defaultRim) this.data.equippedRim = car.defaultRim;
+    }
     this.save();
-    return { ok: true, action: 'bought', item };
+    return { ok: true, action: 'equipped', item };
+  }
+
+  // 兼容旧调用别名
+  buyOrEquip(category, id) {
+    return this.equip(category, id);
   }
 
   hasWrongRecords() {

@@ -1,4 +1,4 @@
-// WebAudio 实时汽车引擎声浪 & 游戏音效合成器（零外部音频文件）
+// WebAudio 实时汽车引擎声浪 & 物理障碍碰撞音效合成器（零外部音频文件）
 
 export class SoundEngine {
   constructor() {
@@ -54,7 +54,6 @@ export class SoundEngine {
 
     filter.type = 'lowpass';
     filter.frequency.value = 260;
-
     gain.gain.value = 0.001;
 
     osc1.connect(filter);
@@ -105,15 +104,34 @@ export class SoundEngine {
     const g = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, t0);
-    if (freqEnd != null) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + dur);
-    }
+    if (freqEnd != null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + dur);
     g.gain.setValueAtTime(vol, t0);
     g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
     osc.connect(g);
     g.connect(ctx.destination);
     osc.start(t0);
     osc.stop(t0 + dur + 0.02);
+  }
+
+  _noiseBurst(dur = 0.18, freq = 900, vol = 0.16) {
+    if (!this.sfxEnabled) return;
+    const ctx = this._ensureCtx();
+    if (!ctx) return;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    const g = ctx.createGain();
+    g.gain.value = vol;
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(ctx.destination);
+    src.start();
   }
 
   playKeyOk(streak = 1) {
@@ -124,15 +142,39 @@ export class SoundEngine {
 
   playKeyWrong() {
     this._tone(165, 0.16, 'sawtooth', 0.11, 95);
+    this._noiseBurst(0.08, 420, 0.08);
   }
 
   playWordDone() {
-    this._tone(523.25, 0.11, 'triangle', 0.14, 587.33, 0);
-    this._tone(659.25, 0.14, 'triangle', 0.14, 783.99, 0.06);
+    this._tone(523.25, 0.10, 'triangle', 0.13, 587.33, 0);
+    this._tone(659.25, 0.14, 'triangle', 0.13, 783.99, 0.05);
+  }
+
+  // 撞碎木质/警用栅栏爆裂声！
+  playFenceSmash() {
+    this._noiseBurst(0.24, 720, 0.22);
+    this._tone(190, 0.14, 'square', 0.12, 65, 0);
+    this._tone(340, 0.10, 'triangle', 0.10, 120, 0.04);
+  }
+
+  // 道闸抬杆叮当放行声
+  playGateOpen() {
+    this._tone(620, 0.10, 'sine', 0.12, 880, 0);
+    this._tone(988, 0.16, 'triangle', 0.12, 1174, 0.06);
+  }
+
+  // 压过台阶/减速带悬架闷响
+  playBump() {
+    this._tone(135, 0.09, 'sine', 0.16, 48);
+  }
+
+  // 跳台落地减震重击缓冲声
+  playLand() {
+    this._tone(120, 0.18, 'triangle', 0.20, 38);
+    this._noiseBurst(0.14, 340, 0.14);
   }
 
   playShift() {
-    // 涡轮泄压阀 + 换挡声
     this._tone(920, 0.09, 'sine', 0.06, 380);
   }
 
@@ -149,9 +191,9 @@ export class SoundEngine {
     this._tone(isGo ? 880 : 440, isGo ? 0.26 : 0.14, 'triangle', 0.16);
   }
 
-  playCoin() {
-    this._tone(987.77, 0.09, 'sine', 0.13, null, 0);
-    this._tone(1318.51, 0.18, 'sine', 0.13, null, 0.07);
+  playEquip() {
+    this._tone(587.33, 0.08, 'triangle', 0.12, 783.99, 0);
+    this._tone(880, 0.14, 'sine', 0.12, 1046.5, 0.06);
   }
 
   playWin() {

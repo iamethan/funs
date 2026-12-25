@@ -5,6 +5,8 @@ import { generateLevelItems, generateDrillItems, generateEndlessBatch } from '..
 import { TypingSession } from '../core/typing.js';
 import { RaceEngine } from '../core/race.js';
 import { markTone, stripTone } from '../core/pinyin.js';
+import { PLAYER_CARS } from '../data/cars.js';
+import { Store } from '../core/store.js';
 
 export function runSelfTest() {
   const failures = [];
@@ -85,6 +87,9 @@ export function runSelfTest() {
     }
     assert(fastRace.phase === 'finished', `${lvl.id} fast bot did not finish`);
     assert(fastRace.result && fastRace.result.won && fastRace.result.stars === 3, `${lvl.id} fast bot failed 3-star win`);
+    // 冲线后滑行 1.5s 必须平稳落地在路面（jumpHeight === 0），绝不在高空定格消失
+    for (let c = 0; c < 30; c++) fastRace.step(0.05);
+    assert(fastRace.jumpHeight === 0, `${lvl.id} car stayed airborne after finish: ${fastRace.jumpHeight}`);
 
     const idleRace = new RaceEngine(lvl, items, { skipCountdown: true });
     let idleT = 0;
@@ -105,11 +110,42 @@ export function runSelfTest() {
   blindSession.handleKey('x');
   assert(blindSession.hintRevealed, 'blind hint should auto-reveal after 2 mistakes');
 
-  // 6. 维修站特训与无尽出题验证
+  // 6. 维修站特训、无尽出题、全车 100% 免费切换 & 实体障碍物理自测
   const drill = generateDrillItems({ l: 5, i: 3 }, [], 42);
   assert(drill.length >= 12, 'Drill items count');
   const endless = generateEndlessBatch(0, 99);
   assert(endless.length >= 3, 'Endless batch generation');
+
+  // 全部 8 款现实爆款名车零金币直接装备验证
+  const testStore = new Store();
+  assert(PLAYER_CARS.length === 8, `Expected 8 real cars, got ${PLAYER_CARS.length}`);
+  for (const car of PLAYER_CARS) {
+    const eq = testStore.equip('car', car.id);
+    assert(eq.ok && testStore.data.equippedCar === car.id, `Free equip failed for ${car.id}`);
+  }
+
+  // 障碍物理验证：撞碎栅栏生成活跃刚体碎片 + 道闸抬杆过冲 + 悬架弹簧回弹
+  const physLvl = LEVELS[5]; // 2-1 英文短词，含 fence / gate / speed_bumps / step_ramp
+  const physItems = generateLevelItems(physLvl, 999);
+  const physRace = new RaceEngine(physLvl, physItems, { skipCountdown: true });
+  // 打完前 4 个词触发全部 4 类物理障碍
+  let pGuard = 0;
+  let sawFenceDebris = false;
+  let sawGateOpen = false;
+  let sawSuspBounce = false;
+  while (physRace.typing.completedWords < 5 && physRace.phase === 'racing' && pGuard++ < 220) {
+    const ch = physRace.typing.expectedChar;
+    if (ch) physRace.handleKey(ch);
+    for (let s = 0; s < 4; s++) {
+      physRace.step(0.04);
+      if (physRace.debris.items.some((d) => d.active)) sawFenceDebris = true;
+      if (physRace.obstacles.some((o) => o.hinge && o.hinge.angle > 0.6)) sawGateOpen = true;
+      if (Math.abs(physRace.suspension.suspY) > 0.015) sawSuspBounce = true;
+    }
+  }
+  assert(sawFenceDebris, 'Fence smash should spawn active rigid-body debris');
+  assert(sawGateOpen, 'Gate hinge should swing open with spring physics');
+  assert(sawSuspBounce, 'Chassis suspension should respond physically to acceleration/bumps');
 
   // 7. 像素级 l vs I vs i 字形辨识度检测（防止字体混淆）
   let glyphDistLI = 0;

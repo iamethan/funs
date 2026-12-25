@@ -1,4 +1,4 @@
-// 极速打字王 · 主入口与全局控制器
+// 极速打字王 · 主入口与全局控制器（接入 PMREM 环境反射、赛区氛围光联动与多机位车库）
 import { CHAPTERS, LEVELS, getChapter, getLevelById } from './data/levels.js';
 import { getCarById } from './data/cars.js';
 import { generateLevelItems, generateDrillItems, generateEndlessBatch } from './core/generator.js';
@@ -38,13 +38,15 @@ class TurboTypingApp {
       this.fallbackBanner.classList.remove('hidden');
     }
 
-    this.screen = 'menu';       // 'menu' | 'garage' | 'race'
-    this.modal = null;          // null | 'tutorial' | 'pause' | 'result' | 'settings'
+    this.screen = 'menu';
+    this.modal = null;
     this.activeChapterId = 1;
+    this.selectedLevelId = '1-1';
     this.garageTab = 'car';
 
-    // 3D 场景实例
-    this.garageScene = this.stage.enabled ? new GarageScene(this.store.getCustomization()) : null;
+    // 3D 场景实例（传入程序化 HDR 工作室环境贴图，赋予全车真实金属清漆反光！）
+    const studioEnv = this.stage.getEnvTexture('studio');
+    this.garageScene = this.stage.enabled ? new GarageScene(this.store.getCustomization(), studioEnv) : null;
     this.trackWorld = null;
     this.race = null;
     this.raceHud = null;
@@ -111,6 +113,8 @@ class TurboTypingApp {
     this.modal = null;
     if (this.garageScene) {
       this.garageScene.setCustomization(this.store.getCustomization(), false);
+      this.garageScene.setThemeAccent(getChapter(this.activeChapterId).themeColor);
+      this.garageScene.setCameraPreset('hero');
       this.garageScene.autoRotate = true;
     }
     this._renderUI();
@@ -122,7 +126,9 @@ class TurboTypingApp {
     this.garageTab = tab;
     this.modal = null;
     if (this.garageScene) {
+      this.garageScene.setThemeAccent('#38bdf8');
       this.garageScene.setCustomization(this.store.getCustomization(), true);
+      this.garageScene.setCameraPreset('hero');
     }
     this._renderUI();
   }
@@ -131,8 +137,8 @@ class TurboTypingApp {
     const level = getLevelById(levelId);
     const chapter = getChapter(level.chapter);
     this.activeChapterId = chapter.id;
+    this.selectedLevelId = level.id;
 
-    // 首次游玩第一关自动展示指法指南卡
     if (!opts.skipTutorial && !this.store.data.tutorialSeen) {
       this._pendingStart = () => this.startLevel(levelId, { ...opts, skipTutorial: true });
       this.store.markTutorialSeen();
@@ -160,7 +166,7 @@ class TurboTypingApp {
   startEndless(opts = {}) {
     this.endlessWave = 0;
     const seed = opts.seed || Date.now();
-    const chapter = CHAPTERS[3]; // 霓虹都市开启无尽极速赛！
+    const chapter = CHAPTERS[3];
     const items = generateEndlessBatch(this.endlessWave++, seed);
     const endlessLevel = {
       id: 'endless',
@@ -183,7 +189,12 @@ class TurboTypingApp {
     this.raceChapter = chapter;
     this.race = new RaceEngine(level, items, opts);
     if (this.stage.enabled) {
-      this.trackWorld = new TrackWorld(chapter, this.store.getCustomization(), this.race);
+      const envPreset =
+        chapter.key === 'neon' ? 'neon' :
+        chapter.key === 'desert' ? 'desert' :
+        chapter.key === 'alpine' ? 'alpine' : 'day';
+      const envTex = this.stage.getEnvTexture(envPreset);
+      this.trackWorld = new TrackWorld(chapter, this.store.getCustomization(), this.race, envTex);
     }
     this.raceHud = new RaceHud({
       onPause: () => this.togglePause(true),
@@ -203,7 +214,6 @@ class TurboTypingApp {
     this._renderUI();
     this.raceHud.sync(this.race, this.raceChapter);
 
-    // 若为英文首题，先朗读一遍
     const first = this.race.typing.currentItem;
     if (first && first.speak) {
       setTimeout(() => {
@@ -260,9 +270,19 @@ class TurboTypingApp {
   _renderUI() {
     this.uiRoot.innerHTML = '';
     if (this.screen === 'menu') {
-      const el = renderMenuScreen(this.store, this.activeChapterId, {
+      const el = renderMenuScreen(this.store, this.activeChapterId, this.selectedLevelId, {
         onSelectChapter: (cid) => {
           this.activeChapterId = cid;
+          const chLevels = LEVELS.filter((l) => l.chapter === cid);
+          const unlocked = chLevels.filter((l) => this.store.isLevelUnlocked(l.id));
+          this.selectedLevelId = (unlocked[unlocked.length - 1] || chLevels[0]).id;
+          if (this.garageScene) this.garageScene.setThemeAccent(getChapter(cid).themeColor);
+          this._renderUI();
+        },
+        onSelectLevel: (lid) => {
+          this.selectedLevelId = lid;
+          this.sound.unlock();
+          this.sound.playKeyOk(4);
           this._renderUI();
         },
         onStartLevel: (lid) => this.startLevel(lid),
@@ -285,22 +305,16 @@ class TurboTypingApp {
           this.garageTab = tab;
           this._renderUI();
         },
+        onCameraPreset: (preset) => {
+          if (this.garageScene) this.garageScene.setCameraPreset(preset);
+          this._renderUI();
+        },
         onSelectPart: (category, id) => {
           this.sound.unlock();
-          const res = this.store.buyOrEquip(category, id);
-          if (!res.ok) {
-            if (res.reason === 'insufficient_coins') {
-              this.sound.playKeyWrong();
-              showToast(`金币还差 ${res.needed} 枚哦，去闯关赢金币吧！`);
-            }
-            return;
-          }
-          if (res.action === 'bought') {
-            this.sound.playCoin();
-            showToast(`🎉 成功解锁并装备：${res.item.name}！`);
-          } else {
-            this.sound.playKeyOk(6);
-          }
+          const res = this.store.equip(category, id);
+          if (!res.ok) return;
+          this.sound.playEquip();
+          if (category === 'car') showToast(`已切换座驾：${res.item.name}`, 1600);
           if (this.garageScene) {
             this.garageScene.setCustomization(this.store.getCustomization(), true);
           }
@@ -382,7 +396,7 @@ class TurboTypingApp {
   _notifyIme() {
     if (this.screen !== 'race' || !this.raceHud) return;
     this.imeNoticeTimer = 4.0;
-    this.raceHud.setImeNotice('💡 检测到中文输入法开启：已自动按英文字母键位识别，无需切换即可继续飙车！');
+    this.raceHud.setImeNotice('检测到中文输入法开启：已自动按英文字母键位识别，无需切换即可继续飙车！');
   }
 
   _onKeyDown(e) {
@@ -404,7 +418,6 @@ class TurboTypingApp {
     if (this.screen !== 'race' || !this.race || this.paused || this.modal) return;
     if (e.repeat) return;
 
-    // 空格或 Tab：盲打/半提示模式下展开拼音提示
     if (e.code === 'Space' || e.key === 'Tab') {
       e.preventDefault();
       if (this.race.revealHint()) {
@@ -413,13 +426,11 @@ class TurboTypingApp {
       return;
     }
 
-    // 检测 CapsLock 提示（但照常接收小写，不打断孩子手感！）
     if (e.getModifierState && e.getModifierState('CapsLock')) {
       this.imeNoticeTimer = 3.5;
-      this.raceHud.setImeNotice('💡 大写锁定 (CapsLock) 已开启，已自动按小写为你识别，放心继续敲！');
+      this.raceHud.setImeNotice('大写锁定 (CapsLock) 已开启，已自动按小写为你识别，放心继续敲！');
     }
 
-    // 提取字母：优先 e.key，中文输入法占用时优雅回退到物理键位 e.code
     let letter = null;
     if (/^[a-zA-Z]$/.test(e.key)) {
       letter = e.key.toLowerCase();
@@ -457,7 +468,7 @@ class TurboTypingApp {
       else if (ev.type === 'key_wrong') {
         this.sound.playKeyWrong();
         if (this.trackWorld) {
-          this.trackWorld.spawnBurst(this.race.laneX, this.race.jumpHeight + 0.5, 2.2, 0x475569, 6, 4.5, 2);
+          this.trackWorld.spawnBurst(this.race.laneX, this.race.jumpHeight + 0.5, 2.2, 0x64748b, 6, 4.5, 2);
         }
       } else if (ev.type === 'word_done') {
         this.sound.playWordDone();
@@ -467,12 +478,26 @@ class TurboTypingApp {
         if (ev.nextItem && ev.nextItem.speak) {
           this.speech.speakEnglish(ev.nextItem.speak);
         }
+      } else if (ev.type === 'fence_smash') {
+        this.sound.playFenceSmash();
+        if (this.trackWorld) {
+          this.trackWorld.spawnBurst(this.race.laneX, 1.0, -2.0, 0xfacc15, 16, 13, 12);
+        }
+      } else if (ev.type === 'gate_open') {
+        this.sound.playGateOpen();
+      } else if (ev.type === 'bump') {
+        this.sound.playBump();
+      } else if (ev.type === 'land') {
+        this.sound.playLand();
+        if (this.trackWorld) {
+          this.trackWorld.spawnBurst(this.race.laneX, 0.25, 1.5, 0x38bdf8, 12, 10, 6);
+        }
       } else if (ev.type === 'overdrive') {
         this.sound.playOverdrive();
-        showToast('🔥 超级涡轮 OVERDRIVE 启动！', 1600);
+        showToast('超级涡轮 OVERDRIVE 启动！', 1600);
       } else if (ev.type === 'jump') {
         this.sound.playJump();
-        showToast('🚀 飞跃特技跳台！', 1200);
+        showToast('飞跃特技跳台！', 1200);
       } else if (ev.type === 'shift') {
         this.sound.playShift();
       } else if (ev.type === 'win') {
@@ -495,7 +520,6 @@ class TurboTypingApp {
           if (this.imeNoticeTimer <= 0) this.raceHud.setImeNotice('');
         }
 
-        // 更新引擎声浪与速度线特效
         if (this.race.phase === 'racing' || this.race.phase === 'sprinting') {
           this.sound.updateEngine(this.race.rpm, this.race.speed, this.race.isOverdrive);
         } else {
@@ -503,7 +527,6 @@ class TurboTypingApp {
         }
         this.speedLinesEl.classList.toggle('active', this.race.isOverdrive || this.race.phase === 'sprinting');
 
-        // 赛后短暂滑行庆祝后再弹出结算卡片
         if (this.race.phase === 'finished' && !this.resultShown) {
           const waitSec = this.race.result && this.race.result.won ? 1.5 : 0.7;
           if (this.race.coastTimer >= waitSec) {
@@ -541,7 +564,6 @@ class TurboTypingApp {
 
 const app = new TurboTypingApp();
 
-// 暴露调试与自动化校验钩子
 window.__game = {
   app,
   runSelfTest,
@@ -551,8 +573,8 @@ window.__game = {
       modal: app.modal,
       webgl: app.stage.enabled,
       webglError: app.stage.lastError,
-      coins: app.store.data.coins,
       stars: app.store.totalStars,
+      trophies: app.store.trophyCount,
       equippedCar: app.store.data.equippedCar,
       race: app.race
         ? {

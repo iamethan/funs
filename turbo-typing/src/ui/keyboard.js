@@ -1,6 +1,7 @@
-// 底部彩色十指指法引导小键盘（明确区分大写键帽 I/L 与小写 i/l，标注 F/J 盲打定位点）
+// 3D 立体机械键帽彩色十指指法小键盘（明确标注大写键帽 I/L 与小写 i/l 及 F/J 盲打凸点）
 import { KEYBOARD_ROWS, KEY_TO_FINGER } from '../config.js';
 import { h } from './dom.js';
+import { icon } from './icons.js';
 
 export class FingerKeyboard {
   constructor() {
@@ -43,8 +44,9 @@ export class FingerKeyboard {
     this.guideLine.innerHTML = '';
 
     if (!ch || hideHint) {
-      this.guideLine.appendChild(
-        h('span', { style: { color: '#cbd5e1' } }, hideHint ? '🧠 盲打挑战中：凭记忆拼出拼音（按空格键可看提示）' : '准备冲刺！双手食指轻放 F / J 凸起键')
+      this.guideLine.append(
+        icon(hideHint ? 'bulb' : 'hand', 15),
+        h('span', { style: { color: '#cbd5e1' } }, hideHint ? '盲打挑战：凭记忆拼出拼音（按空格键可看提示）' : '准备出发！双手食指轻放 F / J 凸起键')
       );
       return;
     }
@@ -59,13 +61,13 @@ export class FingerKeyboard {
     if (finger) {
       const extra =
         low === 'l'
-          ? '（带弯钩的小写 l → 按 L 键）'
+          ? '（带小弯钩的小写 l → 按 L 键）'
           : low === 'i'
           ? '（头顶圆点的小写 i → 按 I 键）'
           : '';
       this.guideLine.append(
-        h('span', { className: 'finger-dot', style: { background: finger.color } }),
-        h('span', {}, `下一步：用 `),
+        h('span', { className: 'finger-dot', style: { background: finger.color, color: finger.color } }),
+        h('span', {}, '请用 '),
         h('strong', { style: { color: finger.color } }, finger.name),
         h('span', {}, ` 按 [ ${low.toUpperCase()} ] 键 ${extra}`)
       );
