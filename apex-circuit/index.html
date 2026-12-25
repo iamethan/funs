@@ -3,94 +3,142 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>极速环道 · Three.js 写实 PBR 圈速赛</title>
+  <title>极速环道 · APEX CIRCUIT</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <canvas id="scene"></canvas>
 
-  <!-- ================= HUD ================= -->
+  <!-- ================= 赛播级 HUD ================= -->
   <div id="hud" class="hidden">
     <div class="hud-tl">
-      <div class="pos-box"><span class="label">名次</span><b id="posBig">6</b><span class="pos-total">/ 6</span></div>
+      <div class="pos-box">
+        <span class="label">POS</span>
+        <div class="pos-val"><b id="posBig">6</b><span class="pos-total">/6</span></div>
+      </div>
       <div class="lap-box">
-        <div class="lap-line"><span class="label">圈</span><b id="lapNum">1</b><span class="muted" id="lapTotal">/ 3</span></div>
-        <div class="time-row"><span class="label">本圈</span><b id="lapCur">0:00.00</b></div>
-        <div class="time-row"><span class="label">上圈</span><b id="lapLast">--:--.--</b></div>
-        <div class="time-row best"><span class="label">最快</span><b id="lapBest">--:--.--</b></div>
+        <div class="lap-line">
+          <span class="label">LAP</span>
+          <b id="lapNum">1</b><span class="muted" id="lapTotal">/ 3</span>
+        </div>
+        <div class="time-rows">
+          <div class="time-row"><span class="label">本圈</span><b id="lapCur">0:00.00</b></div>
+          <div class="time-row"><span class="label">上圈</span><b id="lapLast">--:--.--</b></div>
+          <div class="time-row best"><span class="label">最快</span><b id="lapBest">--:--.--</b></div>
+        </div>
       </div>
     </div>
 
     <div class="hud-tc">
       <div id="startLights"><i></i><i></i><i></i><i></i><i></i></div>
       <div id="announce"></div>
-      <div id="wrongWay" class="hidden">逆行！</div>
+      <div id="wrongWay" class="hidden">逆行警告 · WRONG WAY</div>
     </div>
 
     <div class="hud-tr">
-      <canvas id="minimap" width="190" height="190"></canvas>
+      <canvas id="minimap" width="196" height="196"></canvas>
     </div>
 
     <div class="hud-bl">
-      <div class="nitro"><span class="label">氮气</span><div class="nitro-track"><i id="nitroBar"></i></div><span class="key">Shift</span></div>
+      <div class="nitro-card">
+        <div class="nitro-head">
+          <span class="label">NITRO BOOST</span>
+          <span id="boostState" class="boost-state">就绪</span>
+          <kbd class="key">Shift</kbd>
+        </div>
+        <div class="nitro-track"><i id="nitroBar"></i></div>
+      </div>
       <div id="standings"></div>
     </div>
 
     <div class="hud-br">
-      <canvas id="tach" width="260" height="260"></canvas>
+      <canvas id="tach" width="250" height="250"></canvas>
     </div>
   </div>
 
   <div id="toast"></div>
 
-  <!-- ================= 主菜单 ================= -->
+  <!-- ================= 展厅级主菜单（无背景模糊、右侧全通透展示赛车） ================= -->
   <div id="menu" class="overlay">
     <div class="menu-wrap">
       <div class="menu-left">
         <div class="title-block">
+          <div class="brand-eyebrow"><span class="brand-slash"></span>APEX CIRCUIT · GRAND PRIX</div>
           <h1>极速环道</h1>
-          <p class="sub">APEX CIRCUIT · Three.js 写实 PBR 圈速赛</p>
         </div>
         <section class="panel">
-          <h2>赛事</h2>
+          <div class="sec-head">
+            <h2>赛事</h2>
+            <span class="sec-badge" id="trackMeta"></span>
+          </div>
           <div class="seg" id="trackSeg"></div>
           <p class="seg-desc" id="trackDesc"></p>
-          <h2>车辆</h2>
+
+          <div class="sec-head">
+            <h2>车辆</h2>
+            <span class="sec-badge" id="carTag"></span>
+          </div>
           <div class="seg" id="carSeg"></div>
           <p class="seg-desc" id="carDesc"></p>
-          <h2>难度 · 5 位 AI 对手</h2>
+
+          <div class="sec-head">
+            <h2>难度</h2>
+            <span class="sec-badge">5 位 AI 对手 · 3 圈</span>
+          </div>
           <div class="seg" id="diffSeg"></div>
           <p class="seg-desc" id="diffDesc"></p>
-          <button id="btnStart" class="btn primary big">开始比赛</button>
-          <div class="best" id="bestRecord"></div>
-          <div class="menu-links">
-            <button id="btnMenuSettings" class="btn">设置</button>
+
+          <button id="btnStart" class="btn primary big">
+            <span>开始比赛</span>
+            <span class="cta-arrow">▸</span>
+          </button>
+
+          <div class="menu-foot">
+            <div class="best" id="bestRecord"></div>
+            <button id="btnMenuSettings" class="btn ghost">设置</button>
           </div>
         </section>
       </div>
-      <section class="panel menu-right">
-        <h2>操作</h2>
+
+      <!-- 右上角轻量操作按钮 + 可展开浮层（不遮挡开屏 3D 展厅） -->
+      <div class="menu-top-actions">
+        <button id="btnControls" class="btn glass-pill">操作与提示</button>
+      </div>
+      <section id="controlsDrawer" class="panel controls-drawer hidden">
+        <div class="drawer-head">
+          <h2>操作指南</h2>
+          <button id="btnControlsClose" class="icon-close" aria-label="关闭">✕</button>
+        </div>
         <table class="keys-table">
-          <tr><td><b>W / ↑</b></td><td>油门</td><td><b>S / ↓</b></td><td>刹车 / 倒车</td></tr>
-          <tr><td><b>A D / ← →</b></td><td>转向</td><td><b>Shift</b></td><td>氮气</td></tr>
-          <tr><td><b>Space</b></td><td>手刹漂移</td><td><b>C</b></td><td>切换视角</td></tr>
-          <tr><td><b>R</b></td><td>复位到赛道</td><td><b>M</b></td><td>静音</td></tr>
-          <tr><td><b>Esc</b></td><td>暂停</td><td></td><td></td></tr>
+          <tr><td><kbd>W</kbd> / <kbd>↑</kbd></td><td>油门</td><td><kbd>S</kbd> / <kbd>↓</kbd></td><td>刹车 / 倒车</td></tr>
+          <tr><td><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></td><td>转向</td><td><kbd>Shift</kbd></td><td>氮气加速</td></tr>
+          <tr><td><kbd>Space</kbd></td><td>手刹漂移</td><td><kbd>C</kbd></td><td>切换视角</td></tr>
+          <tr><td><kbd>R</kbd></td><td>复位赛道</td><td><kbd>M</kbd></td><td>静音</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>暂停</td><td></td><td></td></tr>
         </table>
-        <h2>提示</h2>
+        <h2>驾驶提示</h2>
         <ul class="tips">
-          <li>你从第 6 位发车，三圈内往前超。弯前刹车、弯心贴路肩、出弯给油。</li>
-          <li>按住 Space 手刹漂移，或跟在前车尾流里，都能给氮气充能。</li>
-          <li>冲出路面到草地上会严重减速；撞护栏会掉速并打乱节奏。</li>
-          <li>走线越干净、用氮气越果断，圈速越接近极限。</li>
+          <li>第 6 位发车，三圈内往前超车。入弯前刹车、弯心贴路肩、出弯全油。</li>
+          <li>按住 Space 手刹漂移或紧跟前车尾流，均可快速给氮气充能。</li>
+          <li>冲出铺装路面会明显掉速；越野车在土路与碎石路面上拥有更强过弯抓地。</li>
         </ul>
       </section>
+
+      <!-- 底部极简快捷键提示条 -->
+      <div class="key-strip">
+        <span><kbd>WASD</kbd> 驾驶</span>
+        <span><kbd>Shift</kbd> 氮气</span>
+        <span><kbd>Space</kbd> 漂移</span>
+        <span><kbd>C</kbd> 视角</span>
+        <span><kbd>R</kbd> 复位</span>
+      </div>
     </div>
   </div>
 
   <!-- ================= 暂停 ================= -->
   <div id="pause" class="overlay hidden">
     <div class="dialog">
+      <div class="dialog-eyebrow">RACE PAUSED</div>
       <h2>已暂停</h2>
       <p class="muted" id="pauseInfo"></p>
       <button id="btnResume" class="btn primary big">继续比赛</button>
@@ -105,21 +153,23 @@
   <!-- ================= 设置 ================= -->
   <div id="settings" class="overlay hidden">
     <div class="dialog wide">
-      <h2>设置</h2>
+      <div class="dialog-eyebrow">PREFERENCES</div>
+      <h2>系统设置</h2>
       <div class="settings-grid">
-        <label>画质<select id="setQuality"></select></label>
-        <label>镜头<select id="setCamera"></select></label>
+        <label>画面品质<select id="setQuality"></select></label>
+        <label>默认镜头<select id="setCamera"></select></label>
         <label>主音量 <output id="setMasterVal">80%</output><input type="range" id="setMaster" min="0" max="1" step="0.05"></label>
-        <label>音效 <output id="setSfxVal">100%</output><input type="range" id="setSfx" min="0" max="1" step="0.05"></label>
-        <label class="check"><input type="checkbox" id="setAutoQ"> 帧率不足时自动降低画质</label>
+        <label>引擎与环境音效 <output id="setSfxVal">100%</output><input type="range" id="setSfx" min="0" max="1" step="0.05"></label>
+        <label class="check"><input type="checkbox" id="setAutoQ"> 帧率偏低时自动降低画质</label>
       </div>
-      <button id="btnSettingsBack" class="btn primary">返回</button>
+      <button id="btnSettingsBack" class="btn primary">保存并返回</button>
     </div>
   </div>
 
   <!-- ================= 结算 ================= -->
   <div id="results" class="overlay hidden">
     <div class="dialog wide results">
+      <div class="dialog-eyebrow">RACE CLASSIFICATION</div>
       <h1 id="resTitle">第 2 名</h1>
       <p class="sub" id="resSub"></p>
       <div class="results-grid">
@@ -128,20 +178,21 @@
           <div class="laps" id="resLaps"></div>
         </section>
         <section>
-          <h3>车手榜</h3>
+          <h3>车手成绩榜</h3>
           <div id="resStandings"></div>
         </section>
       </div>
       <div class="row-btns">
         <button id="btnAgain" class="btn primary big">再来一局</button>
-        <button id="btnOverMenu" class="btn">主菜单</button>
+        <button id="btnOverMenu" class="btn">返回主菜单</button>
       </div>
     </div>
   </div>
 
   <div id="loading" class="overlay">
+    <div class="loading-brand">APEX CIRCUIT</div>
     <div class="spinner"></div>
-    <div>正在铺设赛道…</div>
+    <div class="loading-sub">正在铺设赛道与渲染环境光照…</div>
   </div>
 
   <div id="error" class="overlay hidden">

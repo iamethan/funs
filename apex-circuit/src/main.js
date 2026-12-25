@@ -29,6 +29,8 @@ window.__game = game;
 
 const tmpV = new THREE.Vector3();
 const lookV = new THREE.Vector3();
+const sunProjV = new THREE.Vector3();
+const camFwdV = new THREE.Vector3();
 
 function load(key, fallback) {
   try {
@@ -392,6 +394,9 @@ function present(dt) {
   const st = g.state;
   if (st === 'menu' || st === 'results' || st === 'finished') g.cam.update(dt, p, { time: g.time, menu: st === 'menu', orbit: st !== 'menu' });
   else if (st !== 'paused') g.cam.update(dt, p, { time: g.time });
+  // 主菜单/结算环绕启用展厅轮廓光，开赛平滑淡出
+  g.showroomW = damp(g.showroomW || 0, (st === 'menu' || st === 'results' || st === 'finished') ? 1 : 0, 5, Math.max(dt, 0.016));
+  if (g.env.updateShowroomLight) g.env.updateShowroomLight(p, g.showroomW);
   // 阴影相机跟随玩家车前方
   tmpV.set(p.x, p.y, p.z);
   lookV.set(Math.sin(p.yaw), 0, Math.cos(p.yaw)).multiplyScalar(18 + Math.abs(p.vF) * 0.45);
@@ -436,7 +441,29 @@ function renderFrame(dt) {
   const g = game, p = g.race.player;
   const sr = clamp(Math.abs(p.vF) / 80, 0, 1);
   g.nitroFx = damp(g.nitroFx || 0, p.boosting ? 1 : 0, 6, dt);
-  g.post.render(g.scene, g.camera, { speed: sr * sr, nitro: g.nitroFx, time: g.time, exposure: g.exposure || 1.0 });
+  const theme = g.env && g.env.theme;
+  const grade = theme ? theme.grade : null;
+  let sunVis = 0;
+  let sunScreen = [0.5, 0.8];
+  if (g.env && g.env.sunDir && grade && grade.sunGlare > 0) {
+    g.camera.getWorldDirection(camFwdV);
+    const dot = camFwdV.dot(g.env.sunDir);
+    if (dot > 0.15) {
+      sunProjV.copy(g.camera.position).addScaledVector(g.env.sunDir, 4000).project(g.camera);
+      sunScreen = [sunProjV.x * 0.5 + 0.5, sunProjV.y * 0.5 + 0.5];
+      sunVis = Math.pow(clamp((dot - 0.15) / 0.85, 0, 1), 2.0) * grade.sunGlare;
+    }
+  }
+  g.post.render(g.scene, g.camera, {
+    speed: sr * sr,
+    nitro: g.nitroFx,
+    time: g.time,
+    exposure: g.exposure || 1.0,
+    grade,
+    sunScreen,
+    sunVis,
+    sunColor: theme ? theme.sky.sun : [1.0, 0.88, 0.65],
+  });
 }
 
 let last = performance.now();
@@ -1012,11 +1039,16 @@ function setupShot(name) {
     g.time = 20;
     pose(0.05);
   } else if (name === 'car') {
-    d.start('normal', { autopilot: false, headless: false });
-    settle(1.2);
+    d.start('normal', { autopilot: false, headless: false, car: 'sport' });
+    settle(0.4);
     present(0.016);
-    cam.position.set(p.x + Math.sin(p.yaw + 2.2) * 6.5, p.y + 1.9, p.z + Math.cos(p.yaw + 2.2) * 6.5);
-    cam.lookAt(p.x, p.y + 0.5, p.z);
+    g.hud.showHud(false);
+    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), rx = -fz, rz = fx;
+    cam.up.set(0, 1, 0);
+    cam.fov = 38;
+    cam.updateProjectionMatrix();
+    cam.position.set(p.x + rx * 4.4 + fx * 3.8, p.y + 1.55, p.z + rz * 4.4 + fz * 3.8);
+    cam.lookAt(p.x, p.y + 0.62, p.z);
   } else if (name === 'grid') {
     d.start('normal', { autopilot: false, headless: false });
     settle(2.2);
