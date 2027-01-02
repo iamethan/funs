@@ -57,6 +57,7 @@ export class Race {
   swapModel(car, kind, color) {
     if (car.model) {
       this.game.scene.remove(car.model.root);
+      if (car.model.cockpit && car.model.cockpit.dispose) car.model.cockpit.dispose();
       if (car.model.paint && car.model.paint.dispose) car.model.paint.dispose();
       if (car.model.tailMat && car.model.tailMat.dispose) car.model.tailMat.dispose();
     }

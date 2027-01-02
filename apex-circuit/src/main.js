@@ -119,6 +119,9 @@ function boot() {
   game.cam = new ChaseCam(game.camera);
   game.fx = new Effects(scene);
   game.post = new PostFX(renderer, game.q);
+  // 轻量实时车内后视镜渲染目标（256×96，far=9000 完整渲染 7000m 天空与云层，中/高/极致画质启用）
+  game.mirrorCam = new THREE.PerspectiveCamera(48, 256 / 96, 0.35, 9000);
+  game.mirrorRT = new THREE.WebGLRenderTarget(256, 96, { type: game.post.type, depthBuffer: true, samples: 0 });
   game.hud = new HUD(game);
   game.audio.setVolumes(game.settings);
   game.raceStats = null;
@@ -328,7 +331,10 @@ function step(dt) {
     return;
   }
   if (!g.autopilot) {
-    if (inp.hit('KeyC')) g.hud.toast(`视角：${CAMERAS[g.cam.cycle()]}`);
+    if (inp.hit('KeyC')) {
+      const m = g.cam.cycle();
+      g.hud.toast(m === 'cockpit' ? '视角：驾驶室（车内仪表）' : `视角：${CAMERAS[m]}`);
+    }
     if (inp.hit('KeyR') && g.state === 'racing') { race.resetPlayer(); g.hud.toast('已复位到赛道'); }
   }
 
@@ -384,6 +390,11 @@ function handleEvents() {
   g.frameBump = 0;
   if (p.boosting && !g.wasBoosting) g.audio.play('nitro');
   g.wasBoosting = p.boosting;
+  // 监听换挡事件，触发真实排气管断油/回火瞬态音效
+  if (g.state === 'racing' && g.prevGear && p.gear !== g.prevGear && p.vF > 6) {
+    g.audio.play(p.gear > g.prevGear ? 'shiftUp' : 'shiftDown', clamp(p.rpm / CAR.rpmMax, 0.35, 1));
+  }
+  g.prevGear = p.gear;
   g.eventQueue.length = 0;
 }
 
@@ -392,6 +403,11 @@ function present(dt) {
   handleEvents();
   if (g.headless) return;
   const st = g.state;
+  const inCockpit = (st === 'grid' || st === 'racing' || st === 'finished') && g.cam.mode === 'cockpit';
+  const mirrorTex = (inCockpit && g.q.bloom && g.mirrorRT) ? g.mirrorRT.texture : null;
+  if (p.model && p.model.setCockpitVisible) p.model.setCockpitVisible(inCockpit, mirrorTex);
+  if (inCockpit && p.model && p.model.cockpit) p.model.cockpit.update(p, dt);
+
   if (st === 'menu' || st === 'results' || st === 'finished') g.cam.update(dt, p, { time: g.time, menu: st === 'menu', orbit: st !== 'menu' });
   else if (st !== 'paused') g.cam.update(dt, p, { time: g.time });
   // 主菜单/结算环绕启用展厅轮廓光，开赛平滑淡出
@@ -403,15 +419,21 @@ function present(dt) {
   g.env.updateShadow(tmpV, lookV);
   // 音频
   const idle = st === 'menu';
+  const cpCfg = p.spec && p.spec.cam && p.spec.cam.cockpit;
   g.audioState = {
     rpm: idle ? CAR.rpmIdle : p.rpm,
     throttle: idle ? 0 : p.throttle,
+    brake: idle ? 0 : p.brake,
     speed: idle ? 0 : p.vF,
     slip: idle ? 0 : p.slip,
     onRoad: p.onRoad, onGrass: idle ? false : p.onGrass, onCurb: idle ? false : p.onCurb, onDirt: idle ? false : p.onLoose,
+    surface: race.track.surface,
     boosting: idle ? false : p.boosting,
     wallScrape: idle ? 0 : p.wallScrape,
-    whirr: p.modelKind === 'toy',     // 玩具车：发条般的嗡嗡声，不是引擎
+    whirr: p.modelKind === 'toy',
+    modelKind: p.modelKind,
+    cockpit: inCockpit,
+    openAir: !!(cpCfg && cpCfg.openAir),
     paused: st === 'paused' || st === 'results',
   };
   g.audio.update(g.audioState);
@@ -439,6 +461,25 @@ function autoQuality(dt) {
 
 function renderFrame(dt) {
   const g = game, p = g.race.player;
+  const st = g.state;
+  const inCockpit = (st === 'grid' || st === 'racing' || st === 'finished') && g.cam.mode === 'cockpit';
+  // 实时车内后视镜：复用主渲染阴影贴图（零额外阴影开销），隐藏玩家自身避免穿模
+  if (inCockpit && g.q.bloom && g.mirrorRT && g.mirrorCam) {
+    const cp = (p.spec && p.spec.cam && p.spec.cam.cockpit) || CAR_MODELS.sport.cam.cockpit;
+    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+    const my = cp.mirrorY ?? 1.4, mz = cp.mirrorZ ?? -0.35;
+    g.mirrorCam.position.set(p.x + fx * mz, p.y + my, p.z + fz * mz);
+    g.mirrorCam.up.set(0, 1, 0);
+    g.mirrorCam.lookAt(p.x - fx * 60, p.y + my - 0.6, p.z - fz * 60);
+    const prevAuto = g.renderer.shadowMap.autoUpdate;
+    g.renderer.shadowMap.autoUpdate = false;
+    p.model.root.visible = false;
+    g.renderer.setRenderTarget(g.mirrorRT);
+    g.renderer.render(g.scene, g.mirrorCam);
+    p.model.root.visible = true;
+    g.renderer.shadowMap.autoUpdate = prevAuto;
+  }
+
   const sr = clamp(Math.abs(p.vF) / 80, 0, 1);
   g.nitroFx = damp(g.nitroFx || 0, p.boosting ? 1 : 0, 6, dt);
   const theme = g.env && g.env.theme;
@@ -1057,6 +1098,19 @@ function setupShot(name) {
     d.start('normal', { headless: false });
     d.skipCountdown();
     settle(20);
+    pose();
+  } else if (name === 'cockpit' || name === 'cockpitSuv' || name === 'cockpitDakar' || name === 'cockpitBuggy' || name === 'cockpitToy') {
+    const cfg = {
+      cockpit: ['circuit', 'sport', 16],
+      cockpitSuv: ['wasteland', 'suv', 22],
+      cockpitDakar: ['forest', 'dakar', 18],
+      cockpitBuggy: ['wasteland', 'buggy', 20],
+      cockpitToy: ['circuit', 'toy', 14],
+    }[name];
+    d.start('normal', { headless: false, event: cfg[0], car: cfg[1] });
+    d.skipCountdown();
+    g.cam.mode = 'cockpit';
+    settle(cfg[2]);
     pose();
   } else if (name === 'drift') {
     d.start('normal', { autopilot: false, headless: false });

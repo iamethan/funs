@@ -175,6 +175,7 @@ export const CAR_MODELS = {
     cam: {
       back: 5.5, backK: 1.3, up: 1.8, upK: 0.3, look: 7, lookK: 10,
       orbitR: 7.4, orbitH: 1.85,
+      cockpit: { x: 0.29, y: 1.24, z: -0.04, lookY: -0.76, fov: 66, openAir: false, mirrorY: 1.38, mirrorZ: -0.35 },
       hood: { fwd: 0.55, up: 1.02, lookY: 0.55, fov: 70 },
       roof: { fwd: -0.2, up: 1.46, lookY: 0.25, fov: 66 },
     },
@@ -189,6 +190,7 @@ export const CAR_MODELS = {
     cam: {
       back: 4.4, backK: 1.0, up: 1.6, upK: 0.25, look: 5.5, lookK: 8,
       orbitR: 5.2, orbitH: 1.65,
+      cockpit: { x: 0.0, y: 1.52, z: -0.08, lookY: -0.48, fov: 70, openAir: true, mirrorY: 1.66, mirrorZ: -0.30 },
       // “引擎盖”= 炮塔前壁外、炮管上方的炮手视角；“车顶”= 炮塔顶上方
       hood: { fwd: 0.3, up: 1.3, lookY: 0.45, fov: 68 },
       roof: { fwd: -0.06, up: 1.68, lookY: 0.25, fov: 64 },
@@ -204,6 +206,7 @@ export const CAR_MODELS = {
     exhaust: [{ x: 0.5, y: 0.5, z: -2.2 }],
     cam: {
       back: 6.3, backK: 1.4, up: 2.25, upK: 0.3, look: 7.5, lookK: 10, orbitR: 8.2, orbitH: 2.35,
+      cockpit: { x: 0.39, y: 1.68, z: 0.10, lookY: -0.32, fov: 68, openAir: false, mirrorY: 2.08, mirrorZ: -0.35 },
       hood: { fwd: 1.0, up: 1.5, lookY: 0.6, fov: 70 }, roof: { fwd: -0.3, up: 2.1, lookY: 0.3, fov: 66 },
     },
   },
@@ -216,6 +219,7 @@ export const CAR_MODELS = {
     exhaust: [{ x: 0.2, y: 0.75, z: -2.0 }],
     cam: {
       back: 6.1, backK: 1.4, up: 2.25, upK: 0.3, look: 7.5, lookK: 10, orbitR: 7.9, orbitH: 2.3,
+      cockpit: { x: 0.0, y: 1.38, z: 0.08, lookY: -0.62, fov: 72, openAir: true, mirrorY: 1.72, mirrorZ: -0.35 },
       hood: { fwd: 0.5, up: 1.35, lookY: 0.6, fov: 70 }, roof: { fwd: -0.3, up: 2.0, lookY: 0.3, fov: 66 },
     },
   },
@@ -228,6 +232,7 @@ export const CAR_MODELS = {
     exhaust: [{ x: -0.35, y: 0.62, z: -2.45 }, { x: 0.35, y: 0.62, z: -2.45 }],
     cam: {
       back: 6.1, backK: 1.3, up: 2.05, upK: 0.3, look: 7.2, lookK: 10, orbitR: 8.0, orbitH: 2.2,
+      cockpit: { x: 0.34, y: 1.68, z: 0.06, lookY: -0.32, fov: 68, openAir: false, mirrorY: 1.98, mirrorZ: -0.40 },
       hood: { fwd: 0.8, up: 1.35, lookY: 0.6, fov: 70 }, roof: { fwd: -0.4, up: 1.9, lookY: 0.3, fov: 66 },
     },
   },
@@ -258,6 +263,7 @@ export const QUALITY = {
 
 export const CAMERAS = {
   chase: '追尾',
+  cockpit: '驾驶室',
   hood: '引擎盖',
   roof: '车顶',
 };

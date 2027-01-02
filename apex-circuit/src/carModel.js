@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {
   loftGeometry, bodySection, create3DWheelAssets, createContactShadow, rotorTexture, mergeGeos,
 } from './utils.js';
+import { attachCockpitSupport } from './cockpit.js';
 import { CAR } from './config.js';
 
 // 超跑车身截面 [z, 半宽, 底部 y, 顶部 y]，鲨鱼鼻前倾 + 收窄腰线 + 宽体后肩
@@ -174,17 +175,20 @@ export function createCarModel(paintColor) {
     return m;
   };
 
-  // 雕塑感主车身 + 贴合车顶 + 玻璃座舱 + 窗框
+  // 雕塑感主车身 + 贴合车顶 + 玻璃座舱 + 窗框（第一视角时隐藏外饰厚车顶、外窗框与深色玻璃，改由高净空精装内饰接管）
   add(A.bodyGeo, paint, 0, 0, 0);
-  add(A.roofGeo, paint, 0, 0, 0);
-  add(A.pillarsGeo, A.carbonMat, 0, 0, 0);
-  add(A.cabinGeo, A.glassMat, 0, 0, 0, body, false);
+  const roofMesh = add(A.roofGeo, paint, 0, 0, 0);
+  const pillarsMesh = add(A.pillarsGeo, A.carbonMat, 0, 0, 0);
+  const cabinMesh = add(A.cabinGeo, A.glassMat, 0, 0, 0, body, false);
 
-  // 座舱深色内饰剪影（赛车双桶椅 + 仪表台 + 中置引擎百叶）
+  // 座舱深色内饰剪影（赛车双桶椅 + 仪表台 + 中置引擎百叶；进第一视角时隐藏外饰低模件）
+  const extInt = [cabinMesh, roofMesh, pillarsMesh];
   for (const sx of [-1, 1]) {
-    add(A.seatBack, A.darkInnerMat, sx * 0.28, 0.92, -0.36, body, false).rotation.x = -0.22;
+    const sb = add(A.seatBack, A.darkInnerMat, sx * 0.28, 0.92, -0.36, body, false);
+    sb.rotation.x = -0.22;
+    extInt.push(sb);
   }
-  add(A.dash, A.darkInnerMat, 0, 0.86, 0.42, body, false);
+  extInt.push(add(A.dash, A.darkInnerMat, 0, 0.86, 0.42, body, false));
   add(A.louversGeo, A.carbonMat, 0, 0, 0, body, false);
 
   // 引擎盖碳纤散热槽
@@ -278,10 +282,10 @@ export function createCarModel(paintColor) {
       wheels.push({ pivot, spin, front, x: sx * WHEEL_X, z });
     }
   }
-  return { root, body, wheels, flames, tailMat, paint, kind: 'sport' };
+  return attachCockpitSupport({ root, body, wheels, flames, tailMat, paint, kind: 'sport' }, 'sport', extInt);
 }
 
-// 根据车辆状态更新模型：位置、朝向、车轮、车身姿态、刹车灯、氮气焰
+// 根据车辆状态更新模型：位置、朝向、车轮、车身姿态、刹车灯、氮气焰、车内方向盘与实时仪表
 export function updateCarModel(model, car, dt, time) {
   model.root.position.set(car.x, car.y, car.z);
   model.root.rotation.y = car.yaw;
@@ -300,6 +304,7 @@ export function updateCarModel(model, car, dt, time) {
     const fs = car.boosting ? 0.8 + Math.random() * 0.55 : 0.001;
     for (const f of model.flames) f.scale.set(fs, fs, fs * (0.85 + Math.random() * 0.65));
   }
+  if (model.cockpit && model.cockpit.group.visible) model.cockpit.update(car, dt);
 }
 
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }

@@ -343,9 +343,9 @@ export class CineGenHUD {
         if (card.line3) ctx.fillText(card.line3, x + 36, y + (P ? 326 : 326), w - 72);
         if (card.showBar) {
           ctx.fillStyle = this._rgba(ac, 0.26);
-          ctx.fillRect(x + 36, y + h - 56, w - 72, 6);
+          ctx.fillRect(x + 36, y + h - 28, w - 72, 6);
           ctx.fillStyle = resolveColor(ac);
-          ctx.fillRect(x + 36, y + h - 56, (w - 72) * prog, 6);
+          ctx.fillRect(x + 36, y + h - 28, (w - 72) * prog, 6);
         }
       }
       ctx.restore();
@@ -360,8 +360,8 @@ export class CineGenHUD {
 
     if (P) {
       const cw = W - 112;
-      drawCard(left, 56, d.topHeadline ? 460 : 410, cw, 390, leftIn, 'danger');
-      drawCard(right, 56, d.topHeadline ? 920 : 880, cw, 390, rightIn, 'primary');
+      drawCard(left, 56, 680, cw, 380, leftIn, 'danger');
+      drawCard(right, 56, 1096, cw, 380, rightIn, 'primary');
     } else {
       const cy = d.topHeadline ? 290 : 285;
       const ch = d.topHeadline ? 320 : 390;

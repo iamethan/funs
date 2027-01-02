@@ -516,8 +516,11 @@ export class HUD {
       }).join('');
     }
 
+    const inCockpit = !!(g.cam && g.cam.mode === 'cockpit');
+    this.$('hud').classList.toggle('cockpit-mode', inCockpit);
+
     this._drawMinimap(race);
-    this._drawTach(p);
+    if (!inCockpit) this._drawTach(p);
 
     if (this.announceT > 0) {
       this.announceT -= dt;

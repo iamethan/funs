@@ -5,6 +5,7 @@ import { TOY } from './config.js';
 import {
   makeCanvas, texFromCanvas, textTexture, noiseNormalMap, createContactShadow, mergeGeos, mulberry32, TAU,
 } from './utils.js';
+import { attachCockpitSupport } from './cockpit.js';
 
 const D = TOY;
 const GREEN = '#9cd6a6';
@@ -616,5 +617,5 @@ export function createToyModel() {
   add(A.band, A.bandMat, D.wheelX, WHEEL_Y, 0);
   add(A.band, A.bandMat, -D.wheelX, WHEEL_Y, 0);
 
-  return { root, body, wheels, flames: [], tailMat: null, paint: null, kind: 'toy' };
+  return attachCockpitSupport({ root, body, wheels, flames: [], tailMat: null, paint: null, kind: 'toy' }, 'toy', []);
 }

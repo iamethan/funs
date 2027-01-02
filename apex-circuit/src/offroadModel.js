@@ -5,6 +5,7 @@ import {
   loftGeometry, bodySection, create3DWheelAssets, createContactShadow, rotorTexture,
   makeCanvas, texFromCanvas, mergeGeos, TAU,
 } from './utils.js';
+import { attachCockpitSupport } from './cockpit.js';
 
 function tubeGeo(a, b, r, seg = 8) {
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
@@ -192,8 +193,9 @@ function createSuv(color, num) {
   addMesh(body, box(0.70, 0.045, 0.16), A.trimMat, 0, 1.23, 1.34, false);
 
   // 重建零穿帮驾驶舱：深色内饰内核 + 独立车顶 + 实心后壁 + A/B/C 柱 + 外贴高反光深色玻璃
-  addMesh(body, box(1.58, 0.64, 1.26), A.darkInnerMat, 0, 1.52, -0.14, false); // 深色内饰暗腔
-  addMesh(body, box(1.76, 0.11, 1.46), paint, 0, 1.91, -0.18);                // 车顶盖板
+  const extInt = [];
+  extInt.push(addMesh(body, box(1.58, 0.64, 1.26), A.darkInnerMat, 0, 1.52, -0.14, false)); // 外饰暗腔（第一视角隐藏）
+  extInt.push(addMesh(body, box(1.76, 0.11, 1.46), paint, 0, 1.91, -0.18));                  // 车顶盖板（第一视角由内饰顶棚接管）
   addMesh(body, box(1.78, 0.72, 0.16), paint, 0, 1.54, -0.86);                // 后驾驶舱实心围板
 
   // 实体车身色 A / B / C 柱框架
@@ -205,16 +207,20 @@ function createSuv(color, num) {
     cabPillars.push(tubeGeo([sx * 0.82, 1.88, 0.52], [sx * 0.84, 1.88, -0.84], 0.038));  // 车顶边梁
   }
   cabPillars.push(tubeGeo([-0.82, 1.88, 0.52], [0.82, 1.88, 0.52], 0.038));
-  addMesh(body, mergeGeos(cabPillars), paint, 0, 0, 0);
+  extInt.push(addMesh(body, mergeGeos(cabPillars), paint, 0, 0, 0));
 
-  // 外贴清晰深色反光玻璃（绝无红漆穿帮！）
+  // 外贴清晰深色反光玻璃（第一视角隐藏，获得完全通透驾驶视野）
   const ws = addMesh(body, box(1.58, 0.76, 0.03), A.glassMat, 0, 1.54, 0.75, false);
   ws.rotation.x = -0.58;
+  extInt.push(ws);
   for (const sx of [-1, 1]) {
-    addMesh(body, box(0.03, 0.62, 0.68), A.glassMat, sx * 0.86, 1.54, 0.30, false).rotation.z = -sx * 0.06;
-    addMesh(body, box(0.03, 0.62, 0.62), A.glassMat, sx * 0.86, 1.54, -0.46, false).rotation.z = -sx * 0.06;
+    const g1 = addMesh(body, box(0.03, 0.62, 0.68), A.glassMat, sx * 0.86, 1.54, 0.30, false);
+    g1.rotation.z = -sx * 0.06;
+    const g2 = addMesh(body, box(0.03, 0.62, 0.62), A.glassMat, sx * 0.86, 1.54, -0.46, false);
+    g2.rotation.z = -sx * 0.06;
+    extInt.push(g1, g2);
   }
-  addMesh(body, box(1.36, 0.46, 0.03), A.glassMat, 0, 1.56, -0.95, false);
+  extInt.push(addMesh(body, box(1.36, 0.46, 0.03), A.glassMat, 0, 1.56, -0.95, false));
 
   // 开放式货斗内衬 + 巴哈货斗防滚架 + 斜卧双全尺寸备胎（根治车顶直立备胎违和！）
   addMesh(body, box(1.74, 0.06, 1.38), A.trimMat, 0, 1.20, -1.62, false);
@@ -324,7 +330,7 @@ function createSuv(color, num) {
   const f = addMesh(body, A.flame, A.flameMat, 0.96, 0.68, -2.32, false);
   f.scale.setScalar(0.001);
   flames.push(f);
-  return { root, body, wheels, flames, tailMat, paint, kind: 'suv' };
+  return attachCockpitSupport({ root, body, wheels, flames, tailMat, paint, kind: 'suv' }, 'suv', extInt);
 }
 
 // ---------- 2. 沙漠管架战车（Buggy） ----------
@@ -364,31 +370,35 @@ function createBuggy(color, num) {
   t.push(tubeGeo([-0.60, y0 + 0.18, -0.78], [0.58, y1, -0.72], 0.026));
   addMesh(body, mergeGeos(t), paint, 0, 0, 0);
 
-  // 顶置铝合金遮阳顶板 + 车顶四灯珠射灯排
-  addMesh(body, box(1.16, 0.035, 1.18), A.darkSteelMat, 0, y1 + 0.035, -0.14);
+  // 顶置铝合金遮阳顶板 + 车顶四灯珠射灯排（第一视角隐藏顶板以获得敞篷蓝天视野）
+  const extInt = [];
+  extInt.push(addMesh(body, box(1.16, 0.035, 1.18), A.darkSteelMat, 0, y1 + 0.035, -0.14));
   const roofBar = makeLightBar(A, 0.96, 4);
   roofBar.position.set(0, y1 + 0.08, 0.46);
   body.add(roofBar);
+  extInt.push(roofBar);
 
   // 流线前鼻壳 + 后引擎翼板 + 侧护板 + 铝底盘护板
   addMesh(body, loft([[0.54, 0.62, 0.58, 0.94], [1.22, 0.56, 0.58, 0.87], [1.92, 0.34, 0.64, 0.77]], 8, { lean: 0.10, nLow: 3.2, nHigh: 2.4 }), paint, 0, 0, 0);
   addMesh(body, loft([[-1.96, 0.48, 0.64, 0.92], [-1.42, 0.68, 0.60, 1.08], [-0.84, 0.70, 0.60, 1.08]], 8, { lean: 0.10, nLow: 3.2, nHigh: 2.4 }), paint, 0, 0, 0);
   addMesh(body, box(1.18, 0.05, 2.7), A.skidMat, 0, 0.57, -0.04, false);
 
-  // 细节化露天驾驶舱：包裹式赛车桶椅 + 红色四点安全带 + 方向盘 + 中控仪表
+  // 细节化露天驾驶舱：包裹式赛车桶椅 + 红色四点安全带 + 方向盘 + 中控仪表（第一视角时隐藏静态外饰方向盘与小黑玻璃）
   addMesh(body, box(0.52, 0.12, 0.50), A.seatMat, 0, 0.72, -0.12);
   addMesh(body, box(0.48, 0.62, 0.11), A.seatMat, 0, 1.06, -0.40).rotation.x = -0.18;
-  addMesh(body, box(0.32, 0.18, 0.12), A.seatMat, 0, 1.42, -0.47); // 头枕
+  extInt.push(addMesh(body, box(0.32, 0.18, 0.12), A.seatMat, 0, 1.42, -0.47)); // 头枕
   for (const sx of [-1, 1]) {
-    addMesh(body, box(0.08, 0.52, 0.24), A.seatMat, sx * 0.25, 1.00, -0.30); // 座椅侧翼
+    addMesh(body, box(0.08, 0.52, 0.24), A.seatMat, sx * 0.25, 1.00, -0.30);
     addMesh(body, box(0.055, 0.46, 0.025), A.harnessMat, sx * 0.11, 1.08, -0.34, false).rotation.x = -0.18;
   }
   addMesh(body, box(1.04, 0.18, 0.24), A.trimMat, 0, 0.96, 0.50);
-  addMesh(body, new THREE.CylinderGeometry(0.025, 0.025, 0.34, 8).rotateX(1.2), A.darkSteelMat, 0, 1.02, 0.36, false);
+  extInt.push(addMesh(body, new THREE.CylinderGeometry(0.025, 0.025, 0.34, 8).rotateX(1.2), A.darkSteelMat, 0, 1.02, 0.36, false));
   const wheelSteer = addMesh(body, new THREE.TorusGeometry(0.14, 0.018, 8, 18), A.trimMat, 0, 1.06, 0.22, false);
   wheelSteer.rotation.x = -0.35;
+  extInt.push(wheelSteer);
   const ws = addMesh(body, box(1.06, 0.36, 0.03), A.glassMat, 0, 1.24, 0.62, false);
   ws.rotation.x = -0.44;
+  extInt.push(ws);
 
   // 外露后置发动机舱 + 双排气管 + 后倾双风扇铝散热器
   addMesh(body, box(0.76, 0.34, 0.56), A.darkSteelMat, 0, 0.94, -1.18);
@@ -433,7 +443,7 @@ function createBuggy(color, num) {
   const f = addMesh(body, A.flame, A.flameMat, 0.25, 0.94, -2.26, false);
   f.scale.setScalar(0.001);
   flames.push(f);
-  return { root, body, wheels, flames, tailMat, paint, kind: 'buggy' };
+  return attachCockpitSupport({ root, body, wheels, flames, tailMat, paint, kind: 'buggy' }, 'buggy', extInt);
 }
 
 // ---------- 3. 达喀尔 T1+ 长距离拉力赛车（彻底根治悬空车顶与突兀尾灯） ----------
@@ -457,15 +467,16 @@ function createDakar(color, num) {
     [0.12,  0.98, 0.58, 1.30], [0.85,  1.00, 0.58, 1.24], [1.52,  1.02, 0.58, 1.14], [2.18,  0.94, 0.62, 0.98], [2.44, 0.72, 0.74, 0.88],
   ], 11, soft), paint, 0, 0, 0);
 
-  // 无缝一体式低矮座舱：深色内饰 + 流线玻璃 + 严丝合缝的车顶盖板 + 黑色 A/B/C 柱框架（零悬空缝隙！）
-  addMesh(body, box(1.22, 0.42, 1.36), A.darkInnerMat, 0, 1.42, -0.08, false);
-  addMesh(body, loft([
+  // 无缝一体式低矮座舱：深色内饰 + 流线玻璃 + 严丝合缝的车顶盖板 + 黑色 A/B/C 柱框架
+  const extInt = [];
+  extInt.push(addMesh(body, box(1.22, 0.42, 1.36), A.darkInnerMat, 0, 1.42, -0.08, false));
+  extInt.push(addMesh(body, loft([
     [-1.12, 0.76, 1.20, 1.32], [-0.58, 0.82, 1.24, 1.72], [0.22, 0.82, 1.24, 1.74], [0.78, 0.78, 1.22, 1.54], [1.14, 0.68, 1.16, 1.26],
-  ], 9, { lean: 0.10, nLow: 2.6, nHigh: 2.2 }), A.glassMat, 0, 0, 0, false);
-  // 紧贴玻璃顶部的无缝车顶（y 从 1.66 覆盖至 1.78，精准接住玻璃顶端 1.74！）
-  addMesh(body, loft([
+  ], 9, { lean: 0.10, nLow: 2.6, nHigh: 2.2 }), A.glassMat, 0, 0, 0, false));
+  // 紧贴玻璃顶部的无缝车顶（第一视角隐藏外饰厚顶盖，由内饰防滚顶棚接管）
+  extInt.push(addMesh(body, loft([
     [-0.92, 0.68, 1.54, 1.62], [-0.58, 0.77, 1.68, 1.785], [0.22, 0.77, 1.70, 1.795], [0.58, 0.71, 1.58, 1.66],
-  ], 8, { lean: 0.08, nLow: 2.4, nHigh: 2.0 }), paint, 0, 0, 0);
+  ], 8, { lean: 0.08, nLow: 2.4, nHigh: 2.0 }), paint, 0, 0, 0));
 
   // 结构 A/B/C 柱窗框连接腰线与车顶
   const pTubes = [];
@@ -474,14 +485,15 @@ function createDakar(color, num) {
     pTubes.push(tubeGeo([sx * 0.78, 1.24, -0.14], [sx * 0.74, 1.72, -0.18], 0.034)); // B 柱
     pTubes.push(tubeGeo([sx * 0.76, 1.22, -1.16], [sx * 0.68, 1.62, -0.78], 0.046)); // C 柱斜背支撑
   }
-  addMesh(body, mergeGeos(pTubes), A.trimMat, 0, 0, 0);
+  extInt.push(addMesh(body, mergeGeos(pTubes), A.trimMat, 0, 0, 0));
 
-  // 紧贴车顶的一体化进气斗 + 前额嵌入式 6 珠 LED 灯排
-  addMesh(body, box(0.46, 0.13, 0.50), A.trimMat, 0, 1.83, -0.14);
-  addMesh(body, box(0.40, 0.075, 0.05), A.darkInnerMat, 0, 1.84, 0.12, false);
+  // 紧贴车顶的一体化进气斗 + 前额嵌入式 6 珠 LED 灯排（第一视角隐藏外额灯排避免挡风玻璃顶部穿帮）
+  extInt.push(addMesh(body, box(0.46, 0.13, 0.50), A.trimMat, 0, 1.83, -0.14));
+  extInt.push(addMesh(body, box(0.40, 0.075, 0.05), A.darkInnerMat, 0, 1.84, 0.12, false));
   const dakarBar = makeLightBar(A, 1.24, 6);
   dakarBar.position.set(0, 1.74, 0.56);
   body.add(dakarBar);
+  extInt.push(dakarBar);
 
   // 引擎盖碳纤散热口 + 金属前护板 + 黑色前格栅
   addMesh(body, box(0.76, 0.035, 0.34), A.trimMat, 0, 1.15, 1.62, false).rotation.x = 0.16;
@@ -548,7 +560,7 @@ function createDakar(color, num) {
     f.scale.setScalar(0.001);
     flames.push(f);
   }
-  return { root, body, wheels, flames, tailMat, paint, kind: 'dakar' };
+  return attachCockpitSupport({ root, body, wheels, flames, tailMat, paint, kind: 'dakar' }, 'dakar', extInt);
 }
 
 export function createOffroadModel(kind, color, num = 7) {
