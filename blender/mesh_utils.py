@@ -87,7 +87,7 @@ def bm_add_cylinder(bm, radius_bottom, radius_top, depth, segments=24,
         cap_faces = [f for f in faces if len(f.verts) == segments]
         rim_edges = list({e for f in cap_faces for e in f.edges})
         if rim_edges:
-            bmesh.ops.bevel(
+            bev = bmesh.ops.bevel(
                 bm,
                 geom=rim_edges,
                 offset=bevel_ends,
@@ -96,7 +96,10 @@ def bm_add_cylinder(bm, radius_bottom, radius_top, depth, segments=24,
                 profile=0.5,
                 affect="EDGES",
                 clamp_overlap=True,
+                material=mat_idx,
             )
+            for f in bev.get("faces", []):
+                f.material_index = mat_idx
     return verts
 
 
@@ -129,7 +132,7 @@ def bm_add_box(bm, size_xyz, matrix=Matrix.Identity(4), bevel=0.0,
         f.material_index = mat_idx
     if bevel > 0.0:
         edges = list({e for f in faces for e in f.edges})
-        bmesh.ops.bevel(
+        bev = bmesh.ops.bevel(
             bm,
             geom=edges,
             offset=bevel,
@@ -138,7 +141,10 @@ def bm_add_box(bm, size_xyz, matrix=Matrix.Identity(4), bevel=0.0,
             profile=0.5,
             affect="EDGES",
             clamp_overlap=True,
+            material=mat_idx,
         )
+        for f in bev.get("faces", []):
+            f.material_index = mat_idx
     return ret["verts"]
 
 
@@ -336,7 +342,7 @@ def bm_add_cog_gear(bm, inner_radius, root_radius, tip_radius, thickness,
                 if e:
                     perim_edges.add(e)
         if perim_edges:
-            bmesh.ops.bevel(
+            bev = bmesh.ops.bevel(
                 bm,
                 geom=list(perim_edges),
                 offset=bevel,
@@ -345,7 +351,10 @@ def bm_add_cog_gear(bm, inner_radius, root_radius, tip_radius, thickness,
                 profile=0.5,
                 affect="EDGES",
                 clamp_overlap=True,
+                material=mat_idx,
             )
+            for f in bev.get("faces", []):
+                f.material_index = mat_idx
 
 
 def _catmull_rom(pts, samples_per_seg=8):

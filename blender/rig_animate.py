@@ -1,4 +1,13 @@
-"""Armature rigging and heavy steampunk running cycle animation."""
+"""Armature rigging and 5-action strictly in-place animation suite for the Steampunk Boiler Mech:
+  1. Idle   (48f / 2.00s) - Heavy pressurized boiler stance, idling fans & pulsing gauge
+  2. Walk   (32f / 1.33s) - Grounded 3-ton stomping industrial march
+  3. Run    (24f / 1.00s) - Charging forward juggernaut sprint with flight phase
+  4. Jump   (40f / 1.67s) - Hydraulic crouch charge, heavy vertical leap & ground-shaking landing
+  5. Attack (44f / 1.83s) - 2-hit Right Brass Haymaker Hook + Double-Fist Overhead Ground Slam
+
+All actions are strictly IN-PLACE (zero horizontal Root/Pelvis X/Y drift) so game code controls
+character movement speed cleanly.
+"""
 
 import math
 import bpy
@@ -80,6 +89,10 @@ def create_armature_and_parent(bone_parts, meta, mech_col):
 
     # Downward limb bones: local +Y = -Z, local +Z = -Y (forward), local +X = -X
     # -> rot_x > 0 swings FORWARD (-Y), rot_x < 0 swings BACKWARD (+Y)!
+    # -> rot_z > 0 abducts Right (-X) outward; rot_z < 0 abducts Left (+X) outward!
+    #    WAIT: verify cross product X=(-1,0,0), Y=(0,0,-1), Z=(0,-1,0):
+    #    rot_z(+a) on (0,1,0) -> (-sin(a), cos(a), 0) -> world (+sin(a), 0, -cos(a)):
+    #    so +rot_z moves limb toward +X (Left OUTWARD, Right INWARD), -rot_z moves toward -X (Right OUTWARD, Left INWARD)!
     for side, label in ((1, "L"), (-1, "R")):
         ua = _add_bone(
             ebs,
@@ -106,7 +119,7 @@ def create_armature_and_parent(bone_parts, meta, mech_col):
             (0, -1, 0),
         )
 
-        # Legs (matches updated stance X = ±0.46/0.47)
+        # Legs
         th = _add_bone(
             ebs,
             f"Thigh.{label}",
@@ -123,7 +136,6 @@ def create_armature_and_parent(bone_parts, meta, mech_col):
             th,
             (0, -1, 0),
         )
-        # Foot points FORWARD (-Y), align_z = +Z -> rot_x > 0 pitches toe UP!
         _add_bone(
             ebs,
             f"Foot.{label}",
@@ -136,11 +148,9 @@ def create_armature_and_parent(bone_parts, meta, mech_col):
     bpy.ops.object.mode_set(mode="OBJECT")
     bpy.context.view_layer.update()
 
-    # Set Euler XYZ rotation mode on all pose bones for clean intuitive animation
     for pb in arm_obj.pose.bones:
         pb.rotation_mode = "XYZ"
 
-    # Bone-parent every rigid mesh part while preserving its exact rest-pose world transform
     for bone_name, objs in bone_parts.items():
         bone = arm_obj.data.bones[bone_name]
         bone_tail_world = arm_obj.matrix_world @ bone.matrix_local @ Matrix.Translation((0.0, bone.length, 0.0))
@@ -156,7 +166,7 @@ def create_armature_and_parent(bone_parts, meta, mech_col):
             if err > 1e-4:
                 raise RuntimeError(f"Parenting drift on {obj.name} -> {bone_name}: {err:.6f}")
 
-    # Parent steam puffs directly to Spine bone so they ride with the smokestacks' lean!
+    # Parent steam puffs to Spine bone inside .blend
     spine_bone = arm_obj.data.bones["Spine"]
     spine_tail_world = arm_obj.matrix_world @ spine_bone.matrix_local @ Matrix.Translation((0.0, spine_bone.length, 0.0))
     spine_inv = spine_tail_world.inverted()
@@ -171,16 +181,12 @@ def create_armature_and_parent(bone_parts, meta, mech_col):
 
 
 # ---------------------------------------------------------------------------
-# SMOOTH PERIODIC INTERPOLATION HELPER FOR HEAVY RUN KINEMATICS
+# CURVE & POSE HELPERS
 # ---------------------------------------------------------------------------
-def _eval_periodic_curve(phase, keyframes):
-    """Evaluate a C1 smooth periodic Catmull-Rom curve over phase in [0, 1).
-
-    keyframes: sorted list of (t, value) pairs with t in [0, 1).
-    """
+def _eval_periodic(phase, keyframes):
+    """C1 smooth periodic Catmull-Rom interpolation over phase in [0, 1)."""
     p = phase % 1.0
     n = len(keyframes)
-    # Find segment i such that t_i <= p < t_{i+1}
     idx = n - 1
     for i in range(n):
         if keyframes[i][0] <= p:
@@ -188,119 +194,53 @@ def _eval_periodic_curve(phase, keyframes):
         else:
             break
 
-    def get_kv(k):
-        wrap = k // n
+    def kv(k):
+        w = k // n
         t, v = keyframes[k % n]
-        return t + wrap, v
+        return t + w, v
 
-    t0, v0 = get_kv(idx - 1)
-    t1, v1 = get_kv(idx)
-    t2, v2 = get_kv(idx + 1)
-    t3, v3 = get_kv(idx + 2)
-
+    t0, v0 = kv(idx - 1)
+    t1, v1 = kv(idx)
+    t2, v2 = kv(idx + 1)
+    t3, v3 = kv(idx + 2)
     dt = max(t2 - t1, 1e-6)
     u = (p - t1) / dt
-    # Finite-difference tangents scaled to segment length dt
     m1 = ((v2 - v0) / max(t2 - t0, 1e-6)) * dt
     m2 = ((v3 - v1) / max(t3 - t1, 1e-6)) * dt
-
     u2 = u * u
     u3 = u2 * u
-    h00 = 2 * u3 - 3 * u2 + 1
-    h10 = u3 - 2 * u2 + u
-    h01 = -2 * u3 + 3 * u2
-    h11 = u3 - u2
-    return h00 * v1 + h10 * m1 + h01 * v2 + h11 * m2
+    return (2 * u3 - 3 * u2 + 1) * v1 + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * v2 + (u3 - u2) * m2
 
 
-def _leg_angles_at_phase(phase):
-    """Return (thigh_x_deg, shin_x_deg, foot_x_deg) for a heavy charging mech run.
-
-    Phase legend for ONE leg (the opposite leg is offset by +0.5):
-      0.00 : Contact / Heel Strike (leg forward, absorbing impact)
-      0.12 : Heavy Stance Down / Squash (foot flat, bearing 3-ton weight)
-      0.28 : Mid-Stance -> Drive Push-Off (thigh swings back strongly, toe pushes)
-      0.40 : Toe-Off / Flight launch (max backward extension!)
-      0.56 : Early Recovery / High Heel Tuck (knee snaps sharply back!)
-      0.76 : High Knee Drive (thigh lifts powerfully forward, knee still bent)
-      0.90 : Reach / Pre-Impact (shin unfolds forward preparing for stomp)
-    """
-    thigh_keys = [
-        (0.00, 36.0),   # Forward reach at heel strike
-        (0.12, 16.0),   # Weight absorption mid-forward
-        (0.26, -12.0),  # Driving straight underneath/behind
-        (0.40, -34.0),  # Powerful rear push-off extension!
-        (0.56, -16.0),  # Rebounding forward off push-off
-        (0.75, 38.0),   # High knee drive!
-        (0.88, 45.0),   # Peak forward swing before impact
-    ]
-    # Remember: shin_x < 0 bends the knee BACKWARD!
-    shin_keys = [
-        (0.00, -18.0),  # Slightly bent on impact (absorbs shock)
-        (0.12, -34.0),  # Heavy squat absorption under load
-        (0.26, -24.0),  # Extending into powerful push
-        (0.40, -16.0),  # Strong straight-ish push-off
-        (0.56, -78.0),  # Deep rear heel kick / recovery fold!
-        (0.75, -62.0),  # Carrying folded foot high forward
-        (0.88, -28.0),  # Unfolding leg forward for next stomp
-    ]
-    # Remember: foot_x > 0 pitches toe UP, foot_x < 0 pitches toe DOWN!
-    foot_keys = [
-        (0.00, 12.0),   # Heel strike (toe slightly raised)
-        (0.10, -2.0),   # Flat planted stomp
-        (0.26, 8.0),    # Ankle dorsiflexion as shin rolls forward over planted foot
-        (0.40, -26.0),  # Strong toe push-off!
-        (0.56, -14.0),  # Relaxed toe trail in air
-        (0.75, 6.0),    # Clearing ground on forward drive
-        (0.90, 15.0),   # Cocked heel ready to slam down
-    ]
-    return (
-        _eval_periodic_curve(phase, thigh_keys),
-        _eval_periodic_curve(phase, shin_keys),
-        _eval_periodic_curve(phase, foot_keys),
-    )
+def _eval_smooth(u, keyframes):
+    """Smoothstep piecewise interpolation over clamped u in [0, 1]."""
+    u = max(0.0, min(1.0, u))
+    if u <= keyframes[0][0]:
+        return keyframes[0][1]
+    if u >= keyframes[-1][0]:
+        return keyframes[-1][1]
+    for i in range(len(keyframes) - 1):
+        t0, v0 = keyframes[i]
+        t1, v1 = keyframes[i + 1]
+        if t0 <= u <= t1:
+            s = (u - t0) / max(t1 - t0, 1e-6)
+            sm = s * s * (3.0 - 2.0 * s)
+            return v0 + (v1 - v0) * sm
+    return keyframes[-1][1]
 
 
-def _arm_angles_at_phase(phase):
-    """Return (upper_x_deg, upper_z_deg, forearm_x_deg, hand_x_deg) for arm pumping.
+def _set_rot(pb, name, rx=0.0, ry=0.0, rz=0.0):
+    pb[name].rotation_euler = Euler((math.radians(rx), math.radians(ry), math.radians(rz)), "XYZ")
 
-    Pass `phase + 0.5` relative to same-side leg so arms pump in contra-lateral opposition!
-    """
-    upper_x_keys = [
-        (0.00, 42.0),   # Strong forward charging punch!
-        (0.18, 22.0),
-        (0.38, -26.0),
-        (0.52, -40.0),  # Heavy rear backswing!
-        (0.74, -8.0),
-        (0.88, 30.0),
-    ]
-    # Forearm bends FORWARD when rot_x > 0
-    forearm_x_keys = [
-        (0.00, 82.0),   # Tight fist pump forward!
-        (0.20, 68.0),
-        (0.42, 46.0),
-        (0.55, 42.0),   # Opens slightly on backswing for momentum
-        (0.76, 66.0),
-        (0.90, 80.0),
-    ]
-    hand_x_keys = [
-        (0.00, 10.0),
-        (0.25, 4.0),
-        (0.52, -8.0),
-        (0.78, 4.0),
-    ]
-    # Clear outward shoulder abduction so giant brass gauntlets punch alongside the barrel chest cleanly!
-    upper_z = 13.5 + 4.0 * math.cos(phase * 2.0 * math.pi)
-    return (
-        _eval_periodic_curve(phase, upper_x_keys),
-        upper_z,
-        _eval_periodic_curve(phase, forearm_x_keys),
-        _eval_periodic_curve(phase, hand_x_keys),
-    )
+
+def _reset_pose(pb):
+    for b in pb:
+        b.location = Vector((0, 0, 0))
+        b.rotation_euler = Euler((0, 0, 0), "XYZ")
+        b.scale = Vector((1, 1, 1))
 
 
 def _lowest_world_z(obj, depsgraph):
-    """Compute minimum world-space Z of an evaluated mesh object."""
     eval_obj = obj.evaluated_get(depsgraph)
     mesh = eval_obj.to_mesh()
     mw = eval_obj.matrix_world
@@ -309,148 +249,431 @@ def _lowest_world_z(obj, depsgraph):
     return min_z
 
 
-def create_run_animation(arm_obj, bone_parts, meta, mats, cycle_frames=24, fps=24):
-    """Create a 24-frame (1.0s) seamless looping heavy Steampunk Mech run cycle."""
-    scene = bpy.context.scene
-    scene.render.fps = fps
-    scene.frame_start = 1
-    scene.frame_end = cycle_frames
+def _apply_mech_idle_base(pb, breath=0.0):
+    """Heavy battle-ready pressurized boiler stance (wide sturdy stance, fists ready)."""
+    _set_rot(pb, "Pelvis", rx=4.0 + breath * 1.0, ry=0.0, rz=0.0)
+    _set_rot(pb, "Spine", rx=4.0 + breath * 2.2, ry=0.0, rz=0.0)
+    _set_rot(pb, "Head", rx=-4.0 - breath * 1.5, ry=0.0, rz=0.0)
 
-    # Create explicit Action for the armature
-    action = bpy.data.actions.new(name="RunCycle")
-    if arm_obj.animation_data is None:
-        arm_obj.animation_data_create()
-    arm_obj.animation_data.action = action
+    # Sturdy slightly-bent heavy mech stance
+    _set_rot(pb, "Thigh.L", rx=12.0 + breath * 1.2, ry=6.0, rz=5.0)
+    _set_rot(pb, "Shin.L", rx=-18.0 - breath * 1.6)
+    _set_rot(pb, "Foot.L", rx=6.0 + breath * 0.4)
 
+    _set_rot(pb, "Thigh.R", rx=12.0 + breath * 1.2, ry=-6.0, rz=-5.0)
+    _set_rot(pb, "Shin.R", rx=-18.0 - breath * 1.6)
+    _set_rot(pb, "Foot.R", rx=6.0 + breath * 0.4)
+
+    # Massive brass arms poised outward with heavy bent elbows
+    pb["Pauldron.L"].location = Vector((0.0, 0.015 * breath, 0.0))
+    pb["Pauldron.R"].location = Vector((0.0, 0.015 * breath, 0.0))
+    _set_rot(pb, "Pauldron.L", rx=2.0 * breath, rz=-2.5 - 2.0 * breath)
+    _set_rot(pb, "Pauldron.R", rx=2.0 * breath, rz=2.5 + 2.0 * breath)
+
+    _set_rot(pb, "UpperArm.L", rx=10.0 + breath * 2.0, ry=-6.0, rz=11.0 + breath * 1.5)
+    _set_rot(pb, "Forearm.L", rx=34.0 + breath * 3.0)
+    _set_rot(pb, "Hand.L", rx=6.0)
+
+    _set_rot(pb, "UpperArm.R", rx=10.0 + breath * 2.0, ry=6.0, rz=-11.0 - breath * 1.5)
+    _set_rot(pb, "Forearm.R", rx=34.0 + breath * 3.0)
+    _set_rot(pb, "Hand.R", rx=6.0)
+
+
+def _spin_mech_accessories(pb, u_lin, prop_revs, gauge_deg):
+    """Spin twin propellers continuously (linear revs) and oscillate pressure gauge needle."""
+    spin = u_lin * prop_revs * 2.0 * math.pi
+    pb["Propeller.L"].rotation_euler = Euler((0.0, spin, 0.0), "XYZ")
+    pb["Propeller.R"].rotation_euler = Euler((0.0, -spin, 0.0), "XYZ")
+    if "GaugeNeedle" in pb:
+        pb["GaugeNeedle"].rotation_euler = Euler((0.0, math.radians(gauge_deg), 0.0), "XYZ")
+
+
+# ---------------------------------------------------------------------------
+# 1. IDLE (待机 — 48 frames / 2.00s)
+# ---------------------------------------------------------------------------
+def _pose_idle(pb, t, u_lin):
+    breath = math.sin(t * 2.0 * math.pi)
+    _apply_mech_idle_base(pb, breath=breath)
+    # Slow watchful head scan + boiler pressure hum
+    _set_rot(pb, "Head", rx=-4.0 - breath * 1.5, ry=9.0 * math.sin(t * 2.0 * math.pi))
+    gauge_deg = 12.0 * math.sin(t * 4.0 * math.pi) + 4.0 * math.sin(t * 12.0 * math.pi)
+    _spin_mech_accessories(pb, u_lin, prop_revs=1.0, gauge_deg=gauge_deg)
+    return 0.0
+
+
+# ---------------------------------------------------------------------------
+# 2. WALK (行走 — 32 frames / 1.33s)
+# ---------------------------------------------------------------------------
+def _walk_leg(phase):
+    thigh = _eval_periodic(phase, [
+        (0.00, 26.0),   # Heavy heel stomp
+        (0.18, 10.0),   # Bearing full 3-ton load
+        (0.46, -22.0),  # Rear push-off
+        (0.70, -2.0),   # Knee lift pass
+        (0.88, 30.0),   # Forward reach
+    ])
+    shin = _eval_periodic(phase, [
+        (0.00, -14.0),
+        (0.18, -24.0),
+        (0.46, -16.0),
+        (0.70, -56.0),
+        (0.88, -18.0),
+    ])
+    foot = _eval_periodic(phase, [
+        (0.00, 10.0),
+        (0.16, 0.0),
+        (0.46, -16.0),
+        (0.72, 4.0),
+        (0.90, 10.0),
+    ])
+    return thigh, shin, foot
+
+
+def _pose_walk(pb, t, u_lin):
+    t_half = (t * 2.0) % 1.0
+    th_l, sh_l, ft_l = _walk_leg(t)
+    th_r, sh_r, ft_r = _walk_leg((t + 0.5) % 1.0)
+
+    _set_rot(pb, "Thigh.L", rx=th_l, rz=4.0)
+    _set_rot(pb, "Shin.L", rx=sh_l)
+    _set_rot(pb, "Foot.L", rx=ft_l)
+
+    _set_rot(pb, "Thigh.R", rx=th_r, rz=-4.0)
+    _set_rot(pb, "Shin.R", rx=sh_r)
+    _set_rot(pb, "Foot.R", rx=ft_r)
+
+    _set_rot(pb, "Pelvis",
+             rx=6.0 + 2.2 * math.sin(t_half * 2.0 * math.pi),
+             ry=7.0 * math.cos(t * 2.0 * math.pi),
+             rz=5.5 * math.sin(t * 2.0 * math.pi))
+    _set_rot(pb, "Spine",
+             rx=5.5 + 2.4 * math.sin((t_half - 0.14) * 2.0 * math.pi),
+             ry=-11.5 * math.cos(t * 2.0 * math.pi),
+             rz=-4.0 * math.sin(t * 2.0 * math.pi))
+    _set_rot(pb, "Head",
+             rx=-6.0 - 1.5 * math.sin((t_half - 0.2) * 2.0 * math.pi),
+             ry=4.5 * math.cos(t * 2.0 * math.pi))
+
+    # Heavy contra-lateral swinging arms
+    arm_l = -24.0 * math.cos(t * 2.0 * math.pi)
+    arm_r = 24.0 * math.cos(t * 2.0 * math.pi)
+    _set_rot(pb, "UpperArm.L", rx=arm_l, ry=-5.0, rz=12.0)
+    _set_rot(pb, "Forearm.L", rx=38.0 + arm_l * 0.45)
+    _set_rot(pb, "Hand.L", rx=4.0)
+
+    _set_rot(pb, "UpperArm.R", rx=arm_r, ry=5.0, rz=-12.0)
+    _set_rot(pb, "Forearm.R", rx=38.0 + arm_r * 0.45)
+    _set_rot(pb, "Hand.R", rx=4.0)
+
+    # Heavy pauldron lag bounce on every stomp
+    p_b = 0.020 * math.sin((t_half - 0.18) * 2.0 * math.pi)
+    pb["Pauldron.L"].location = Vector((0.0, p_b, 0.0))
+    pb["Pauldron.R"].location = Vector((0.0, p_b, 0.0))
+    _set_rot(pb, "Pauldron.L", rx=arm_l * 0.15, rz=-3.5 - 2.0 * math.sin((t_half - 0.18) * 2.0 * math.pi))
+    _set_rot(pb, "Pauldron.R", rx=arm_r * 0.15, rz=3.5 + 2.0 * math.sin((t_half - 0.18) * 2.0 * math.pi))
+
+    gauge_deg = 16.0 * math.sin(t_half * 2.0 * math.pi + 0.3) + 6.0 * math.sin(t * 10.0 * math.pi)
+    _spin_mech_accessories(pb, u_lin, prop_revs=2.0, gauge_deg=gauge_deg)
+    return 0.0  # Walk stays firmly grounded at Z = 0
+
+
+# ---------------------------------------------------------------------------
+# 3. RUN (奔跑 — 24 frames / 1.00s)
+# ---------------------------------------------------------------------------
+def _run_leg(phase):
+    thigh = _eval_periodic(phase, [
+        (0.00, 36.0),
+        (0.12, 16.0),
+        (0.26, -12.0),
+        (0.40, -34.0),
+        (0.56, -16.0),
+        (0.75, 38.0),
+        (0.88, 45.0),
+    ])
+    shin = _eval_periodic(phase, [
+        (0.00, -18.0),
+        (0.12, -34.0),
+        (0.26, -24.0),
+        (0.40, -16.0),
+        (0.56, -78.0),
+        (0.75, -62.0),
+        (0.88, -28.0),
+    ])
+    foot = _eval_periodic(phase, [
+        (0.00, 12.0),
+        (0.10, -2.0),
+        (0.26, 8.0),
+        (0.40, -26.0),
+        (0.56, -14.0),
+        (0.75, 6.0),
+        (0.90, 15.0),
+    ])
+    return thigh, shin, foot
+
+
+def _run_arm(phase):
+    ux = _eval_periodic(phase, [
+        (0.00, 42.0),
+        (0.18, 22.0),
+        (0.38, -26.0),
+        (0.52, -40.0),
+        (0.74, -8.0),
+        (0.88, 30.0),
+    ])
+    fx = _eval_periodic(phase, [
+        (0.00, 82.0),
+        (0.20, 68.0),
+        (0.42, 46.0),
+        (0.55, 42.0),
+        (0.76, 66.0),
+        (0.90, 80.0),
+    ])
+    hx = _eval_periodic(phase, [(0.00, 10.0), (0.25, 4.0), (0.52, -8.0), (0.78, 4.0)])
+    uz = 13.5 + 4.0 * math.cos(phase * 2.0 * math.pi)
+    return ux, uz, fx, hx
+
+
+def _pose_run(pb, t, u_lin):
+    t_half = (t * 2.0) % 1.0
+    th_l, sh_l, ft_l = _run_leg(t)
+    th_r, sh_r, ft_r = _run_leg((t + 0.5) % 1.0)
+
+    _set_rot(pb, "Thigh.L", rx=th_l, rz=4.0)
+    _set_rot(pb, "Shin.L", rx=sh_l)
+    _set_rot(pb, "Foot.L", rx=ft_l)
+
+    _set_rot(pb, "Thigh.R", rx=th_r, rz=-4.0)
+    _set_rot(pb, "Shin.R", rx=sh_r)
+    _set_rot(pb, "Foot.R", rx=ft_r)
+
+    _set_rot(pb, "Pelvis",
+             rx=10.0 + 3.0 * math.sin(t_half * 2.0 * math.pi - 0.5),
+             ry=8.5 * math.cos(t * 2.0 * math.pi),
+             rz=4.5 * math.sin(t * 2.0 * math.pi))
+    _set_rot(pb, "Spine",
+             rx=10.5 + 3.2 * math.sin((t_half - 0.14) * 2.0 * math.pi),
+             ry=-15.5 * math.cos(t * 2.0 * math.pi),
+             rz=-3.8 * math.sin(t * 2.0 * math.pi))
+    _set_rot(pb, "Head",
+             rx=-11.5 - 2.0 * math.sin((t_half - 0.22) * 2.0 * math.pi),
+             ry=6.0 * math.cos(t * 2.0 * math.pi))
+
+    ua_lx, ua_lz, fa_lx, hd_lx = _run_arm((t + 0.5) % 1.0)
+    ua_rx, ua_rz, fa_rx, hd_rx = _run_arm(t)
+    _set_rot(pb, "UpperArm.L", rx=ua_lx, ry=-6.0, rz=ua_lz)
+    _set_rot(pb, "Forearm.L", rx=fa_lx)
+    _set_rot(pb, "Hand.L", rx=hd_lx)
+    _set_rot(pb, "UpperArm.R", rx=ua_rx, ry=6.0, rz=-ua_rz)
+    _set_rot(pb, "Forearm.R", rx=fa_rx)
+    _set_rot(pb, "Hand.R", rx=hd_rx)
+
+    p_b = 0.028 * math.sin((t_half - 0.18) * 2.0 * math.pi)
+    pb["Pauldron.L"].location = Vector((0.0, p_b, 0.0))
+    pb["Pauldron.R"].location = Vector((0.0, p_b, 0.0))
+    _set_rot(pb, "Pauldron.L", rx=ua_lx * 0.16, rz=-4.0 - 3.0 * math.sin((t_half - 0.18) * 2.0 * math.pi))
+    _set_rot(pb, "Pauldron.R", rx=ua_rx * 0.16, rz=4.0 + 3.0 * math.sin((t_half - 0.18) * 2.0 * math.pi))
+
+    gauge_deg = 22.0 * math.sin(t_half * 2.0 * math.pi + 0.4) + 9.0 * math.sin(t * 12.0 * math.pi)
+    _spin_mech_accessories(pb, u_lin, prop_revs=2.0, gauge_deg=gauge_deg)
+
+    clearance = _eval_periodic(t_half, [
+        (0.00, 0.000),
+        (0.16, 0.000),
+        (0.40, 0.000),
+        (0.56, 0.035),
+        (0.72, 0.082),
+        (0.86, 0.045),
+    ])
+    return clearance
+
+
+# ---------------------------------------------------------------------------
+# 4. JUMP (跳跃 — 40 frames / 1.67s)
+# ---------------------------------------------------------------------------
+def _pose_jump(pb, _t, u):
+    _apply_mech_idle_base(pb, breath=0.0)
+
+    clearance = _eval_smooth(u, [
+        (0.00, 0.00),
+        (0.24, 0.00),   # Deep hydraulic crouch charge
+        (0.36, 0.36),   # Boiler thruster launch!
+        (0.52, 0.78),   # Peak airborne height!
+        (0.68, 0.28),   # Heavy descent
+        (0.77, 0.00),   # Thunderous touchdown!
+        (1.00, 0.00),
+    ])
+
+    th_x = _eval_smooth(u, [
+        (0.00, 12.0), (0.20, 48.0), (0.34, -8.0), (0.52, 42.0), (0.72, 14.0), (0.82, 46.0), (1.00, 12.0),
+    ])
+    sh_x = _eval_smooth(u, [
+        (0.00, -18.0), (0.20, -78.0), (0.34, -10.0), (0.52, -76.0), (0.72, -18.0), (0.82, -76.0), (1.00, -18.0),
+    ])
+    ft_x = _eval_smooth(u, [
+        (0.00, 6.0), (0.20, 26.0), (0.34, -26.0), (0.52, -16.0), (0.72, 10.0), (0.82, 24.0), (1.00, 6.0),
+    ])
+
+    _set_rot(pb, "Thigh.L", rx=th_x, ry=6.0, rz=6.0)
+    _set_rot(pb, "Shin.L", rx=sh_x)
+    _set_rot(pb, "Foot.L", rx=ft_x)
+    _set_rot(pb, "Thigh.R", rx=th_x, ry=-6.0, rz=-6.0)
+    _set_rot(pb, "Shin.R", rx=sh_x)
+    _set_rot(pb, "Foot.R", rx=ft_x)
+
+    spine_x = _eval_smooth(u, [
+        (0.00, 4.0), (0.20, 20.0), (0.46, -6.0), (0.72, 8.0), (0.82, 20.0), (1.00, 4.0),
+    ])
+    _set_rot(pb, "Spine", rx=spine_x)
+    _set_rot(pb, "Head", rx=-4.0 - spine_x * 0.45)
+
+    # Massive brass arms pull back on crouch, thrust UP-OUTWARD at launch, absorb landing!
+    arm_x = _eval_smooth(u, [
+        (0.00, 10.0), (0.20, -34.0), (0.48, 96.0), (0.72, 34.0), (0.82, -18.0), (1.00, 10.0),
+    ])
+    arm_z = _eval_smooth(u, [
+        (0.00, 11.0), (0.20, 18.0), (0.48, 28.0), (0.82, 22.0), (1.00, 11.0),
+    ])
+    fa_x = _eval_smooth(u, [
+        (0.00, 34.0), (0.20, 56.0), (0.48, 48.0), (0.82, 62.0), (1.00, 34.0),
+    ])
+    _set_rot(pb, "UpperArm.L", rx=arm_x, ry=-6.0, rz=arm_z)
+    _set_rot(pb, "Forearm.L", rx=fa_x)
+    _set_rot(pb, "UpperArm.R", rx=arm_x, ry=6.0, rz=-arm_z)
+    _set_rot(pb, "Forearm.R", rx=fa_x)
+
+    p_b = _eval_smooth(u, [(0.00, 0.0), (0.22, -0.03), (0.46, 0.045), (0.84, -0.045), (1.00, 0.0)])
+    pb["Pauldron.L"].location = Vector((0.0, p_b, 0.0))
+    pb["Pauldron.R"].location = Vector((0.0, p_b, 0.0))
+    _set_rot(pb, "Pauldron.L", rx=arm_x * 0.14, rz=-4.0 - p_b * 120.0)
+    _set_rot(pb, "Pauldron.R", rx=arm_x * 0.14, rz=4.0 + p_b * 120.0)
+
+    # High pressure surge during jump launch & landing!
+    gauge_deg = _eval_smooth(u, [(0.00, 0.0), (0.24, 32.0), (0.45, 42.0), (0.82, 36.0), (1.00, 0.0)])
+    _spin_mech_accessories(pb, u, prop_revs=4.0, gauge_deg=gauge_deg)
+    return clearance
+
+
+# ---------------------------------------------------------------------------
+# 5. ATTACK (战斗 — 44 frames / 1.83s: Right Brass Haymaker + Double-Fist Ground Slam!)
+# ---------------------------------------------------------------------------
+def _pose_attack(pb, _t, u):
+    # Strictly IN-PLACE heavy juggernaut 2-hit combat combo!
+    #  0.00      : Battle-ready idle
+    #  0.14      : Coil torso right, pull massive right fist way back!
+    #  0.27      : EXPLOSIVE RIGHT BRASS HAYMAKER HOOK!
+    #  0.38      : Follow-through -> hoist BOTH colossal fists overhead!
+    #  0.56      : MAX OVERHEAD WINDUP (both arms raised sky-high, boiler arched back!)
+    #  0.68      : DOUBLE-FIST BOILER QUAKE GROUND SLAM!! (Deep knee stomp + fists crashing down!)
+    #  0.78      : Heavy impact tremble & hold
+    #  1.00      : Smooth recovery back to idle stance
+    _apply_mech_idle_base(pb, breath=0.0)
+
+    pelvis_y = _eval_smooth(u, [
+        (0.00, 0.0), (0.14, -22.0), (0.27, 24.0), (0.42, 6.0), (0.56, 0.0), (0.68, 0.0), (1.00, 0.0),
+    ])
+    spine_x = _eval_smooth(u, [
+        (0.00, 4.0), (0.14, 6.0), (0.27, 16.0), (0.56, -16.0), (0.68, 36.0), (0.78, 32.0), (1.00, 4.0),
+    ])
+    spine_y = _eval_smooth(u, [
+        (0.00, 0.0), (0.14, -30.0), (0.27, 34.0), (0.42, 8.0), (0.56, 0.0), (0.68, 0.0), (1.00, 0.0),
+    ])
+    _set_rot(pb, "Pelvis", rx=4.0 + spine_x * 0.2, ry=pelvis_y)
+    _set_rot(pb, "Spine", rx=spine_x, ry=spine_y)
+    _set_rot(pb, "Head", rx=-4.0 - spine_x * 0.45, ry=-spine_y * 0.55)
+
+    # Heavy knee brace & impact stomp squash (in-place!)
+    th_x = _eval_smooth(u, [
+        (0.00, 12.0), (0.14, 22.0), (0.27, 26.0), (0.56, 14.0), (0.68, 46.0), (0.78, 42.0), (1.00, 12.0),
+    ])
+    sh_x = _eval_smooth(u, [
+        (0.00, -18.0), (0.14, -34.0), (0.27, -38.0), (0.56, -22.0), (0.68, -74.0), (0.78, -68.0), (1.00, -18.0),
+    ])
+    ft_x = _eval_smooth(u, [
+        (0.00, 6.0), (0.27, 12.0), (0.56, 8.0), (0.68, 26.0), (0.78, 24.0), (1.00, 6.0),
+    ])
+    _set_rot(pb, "Thigh.L", rx=th_x, ry=8.0, rz=7.0)
+    _set_rot(pb, "Shin.L", rx=sh_x)
+    _set_rot(pb, "Foot.L", rx=ft_x)
+    _set_rot(pb, "Thigh.R", rx=th_x, ry=-8.0, rz=-7.0)
+    _set_rot(pb, "Shin.R", rx=sh_x)
+    _set_rot(pb, "Foot.R", rx=ft_x)
+
+    # --- RIGHT ARM: Haymaker Hook (Hit 1) + Overhead Double Slam (Hit 2) ---
+    ua_rx = _eval_smooth(u, [
+        (0.00, 10.0), (0.14, -38.0), (0.27, 94.0), (0.38, 80.0), (0.56, 148.0), (0.68, 36.0), (0.78, 40.0), (1.00, 10.0),
+    ])
+    ua_rz = _eval_smooth(u, [
+        (0.00, -11.0), (0.14, -34.0), (0.27, -14.0), (0.56, -24.0), (0.68, -14.0), (1.00, -11.0),
+    ])
+    fa_rx = _eval_smooth(u, [
+        (0.00, 34.0), (0.14, 62.0), (0.27, 46.0), (0.56, 36.0), (0.68, 22.0), (0.78, 26.0), (1.00, 34.0),
+    ])
+    _set_rot(pb, "UpperArm.R", rx=ua_rx, ry=6.0, rz=ua_rz)
+    _set_rot(pb, "Forearm.R", rx=fa_rx)
+    _set_rot(pb, "Hand.R", rx=8.0)
+
+    # --- LEFT ARM: Guard Counter-Balance (Hit 1) + Overhead Double Slam (Hit 2) ---
+    ua_lx = _eval_smooth(u, [
+        (0.00, 10.0), (0.14, 34.0), (0.27, -22.0), (0.42, 42.0), (0.56, 148.0), (0.68, 36.0), (0.78, 40.0), (1.00, 10.0),
+    ])
+    ua_lz = _eval_smooth(u, [
+        (0.00, 11.0), (0.14, 16.0), (0.27, 22.0), (0.56, 24.0), (0.68, 14.0), (1.00, 11.0),
+    ])
+    fa_lx = _eval_smooth(u, [
+        (0.00, 34.0), (0.14, 66.0), (0.27, 52.0), (0.56, 36.0), (0.68, 22.0), (0.78, 26.0), (1.00, 34.0),
+    ])
+    _set_rot(pb, "UpperArm.L", rx=ua_lx, ry=-6.0, rz=ua_lz)
+    _set_rot(pb, "Forearm.L", rx=fa_lx)
+    _set_rot(pb, "Hand.L", rx=8.0)
+
+    # Heavy pauldron surge & overdrive pressure gauge!
+    p_b = _eval_smooth(u, [(0.00, 0.0), (0.27, 0.025), (0.56, 0.045), (0.69, -0.04), (1.00, 0.0)])
+    pb["Pauldron.L"].location = Vector((0.0, p_b, 0.0))
+    pb["Pauldron.R"].location = Vector((0.0, p_b, 0.0))
+    _set_rot(pb, "Pauldron.L", rx=ua_lx * 0.14, rz=-4.0 - p_b * 100.0)
+    _set_rot(pb, "Pauldron.R", rx=ua_rx * 0.14, rz=4.0 + p_b * 100.0)
+
+    gauge_deg = _eval_smooth(u, [(0.00, 0.0), (0.27, 36.0), (0.56, 48.0), (0.68, 55.0), (1.00, 0.0)]) + 6.0 * math.sin(u * 18.0 * math.pi)
+    _spin_mech_accessories(pb, u, prop_revs=4.0, gauge_deg=gauge_deg)
+    return 0.0
+
+
+# ---------------------------------------------------------------------------
+# MASTER 5-ACTION BAKER + STEAM FX + FLOOR
+# ---------------------------------------------------------------------------
+def _bake_mech_action(arm_obj, bone_parts, name, num_frames, pose_fn):
+    """Bake one strictly in-place mech Action (frames 1..num_frames+1) and push onto NLA track."""
     pb = arm_obj.pose.bones
     foot_l = bone_parts["Foot.L"][0]
     foot_r = bone_parts["Foot.R"][0]
 
-    # Target minimum-foot ground clearance per phase of one half-stride (p2 in [0, 1)):
-    # 0.00..0.52 -> Stance/contact/push-off: foot firmly planted on ground (0.00 m)!
-    # 0.62..0.88 -> Brief heavy flight / airborne stride transition (~0.085 m)!
-    clearance_keys = [
-        (0.00, 0.000),  # Heel strike
-        (0.16, 0.000),  # Full weight stomp
-        (0.40, 0.000),  # Heavy push-off toe on ground
-        (0.56, 0.035),  # Lifting off
-        (0.72, 0.082),  # Airborne flight apex!
-        (0.86, 0.045),  # Descending into next stomp
-    ]
+    act = bpy.data.actions.new(name=name)
+    if arm_obj.animation_data is None:
+        arm_obj.animation_data_create()
+    arm_obj.animation_data.action = act
 
-    # Pass 1: Pose all rotations and calibrate Pelvis vertical offset per frame
-    # so the lowest foot cleanly kisses Z=0 during stance and lifts during flight!
-    for frame in range(1, cycle_frames + 2):  # 1 .. 25 (25 wraps cleanly to 1)
-        t = ((frame - 1) % cycle_frames) / float(cycle_frames)
-        t_half = (t * 2.0) % 1.0  # Double-frequency (once per footstep!)
+    for frame in range(1, num_frames + 2):
+        u_lin = (frame - 1) / float(num_frames)
+        t_loop = 0.0 if frame == num_frames + 1 else u_lin
+        _reset_pose(pb)
+        target_clearance = pose_fn(pb, t_loop, u_lin)
 
-        # --- Legs ---
-        th_l, sh_l, ft_l = _leg_angles_at_phase(t)
-        th_r, sh_r, ft_r = _leg_angles_at_phase((t + 0.5) % 1.0)
-
-        # Slight outward leg splay (±4°) for bulky juggernaut clearance
-        pb["Thigh.L"].rotation_euler = Euler((math.radians(th_l), 0.0, math.radians(-4.0)), "XYZ")
-        pb["Shin.L"].rotation_euler = Euler((math.radians(sh_l), 0.0, 0.0), "XYZ")
-        pb["Foot.L"].rotation_euler = Euler((math.radians(ft_l), 0.0, 0.0), "XYZ")
-
-        pb["Thigh.R"].rotation_euler = Euler((math.radians(th_r), 0.0, math.radians(4.0)), "XYZ")
-        pb["Shin.R"].rotation_euler = Euler((math.radians(sh_r), 0.0, 0.0), "XYZ")
-        pb["Foot.R"].rotation_euler = Euler((math.radians(ft_r), 0.0, 0.0), "XYZ")
-
-        # --- Pelvis Orientation (forward tilt + stride yaw + weight shift roll) ---
-        pelvis_pitch = 10.0 + 3.0 * math.sin(t_half * 2.0 * math.pi - 0.5)
-        pelvis_yaw = 8.5 * math.cos(t * 2.0 * math.pi)
-        pelvis_roll = 4.5 * math.sin(t * 2.0 * math.pi)
-        # Lateral weight sway (X in local Pelvis = world +X)
-        pelvis_sway_x = -0.045 * math.sin(t * 2.0 * math.pi)
-        pb["Pelvis"].rotation_euler = Euler(
-            (math.radians(pelvis_pitch), math.radians(pelvis_yaw), math.radians(pelvis_roll)),
-            "XYZ",
-        )
-        pb["Pelvis"].location = Vector((pelvis_sway_x, 0.0, 0.0))
-
-        # --- Spine / Barrel Torso (aggressive forward lean + counter-twist + heavy impact nod) ---
-        spine_pitch = 10.5 + 3.2 * math.sin((t_half - 0.14) * 2.0 * math.pi)
-        spine_yaw = -15.5 * math.cos(t * 2.0 * math.pi)
-        spine_roll = -3.8 * math.sin(t * 2.0 * math.pi)
-        pb["Spine"].rotation_euler = Euler(
-            (math.radians(spine_pitch), math.radians(spine_yaw), math.radians(spine_roll)),
-            "XYZ",
-        )
-
-        # --- Head (stabilizes gaze forward despite torso lean/twist!) ---
-        head_pitch = -11.5 - 2.0 * math.sin((t_half - 0.22) * 2.0 * math.pi)
-        head_yaw = 6.0 * math.cos(t * 2.0 * math.pi)
-        pb["Head"].rotation_euler = Euler(
-            (math.radians(head_pitch), math.radians(head_yaw), 0.0),
-            "XYZ",
-        )
-
-        # --- Arms (contra-lateral heavy fist pump!) ---
-        ua_lx, ua_lz, fa_lx, hd_lx = _arm_angles_at_phase((t + 0.5) % 1.0)
-        ua_rx, ua_rz, fa_rx, hd_rx = _arm_angles_at_phase(t)
-
-        # Remember for downward limbs: local +X = -X, local +Y = -Z, local +Z = -Y
-        # Rotating around local Z (+Y -> -X): +rot_z abducts Right arm (-X) outward, -rot_z abducts Left arm (+X) outward!
-        pb["UpperArm.L"].rotation_euler = Euler(
-            (math.radians(ua_lx), math.radians(-6.0), math.radians(-ua_lz)), "XYZ"
-        )
-        pb["Forearm.L"].rotation_euler = Euler((math.radians(fa_lx), 0.0, 0.0), "XYZ")
-        pb["Hand.L"].rotation_euler = Euler((math.radians(hd_lx), 0.0, 0.0), "XYZ")
-
-        pb["UpperArm.R"].rotation_euler = Euler(
-            (math.radians(ua_rx), math.radians(6.0), math.radians(ua_rz)), "XYZ"
-        )
-        pb["Forearm.R"].rotation_euler = Euler((math.radians(fa_rx), 0.0, 0.0), "XYZ")
-        pb["Hand.R"].rotation_euler = Euler((math.radians(hd_rx), 0.0, 0.0), "XYZ")
-
-        # --- Heavy Pauldron Secondary Bounce & Arm Follow-Through (2-frame lag!) ---
-        p_bounce_l = 0.028 * math.sin((t_half - 0.18) * 2.0 * math.pi)
-        p_bounce_r = 0.028 * math.sin((t_half - 0.18) * 2.0 * math.pi)
-        pb["Pauldron.L"].location = Vector((0.0, p_bounce_l, 0.0))
-        pb["Pauldron.L"].rotation_euler = Euler(
-            (math.radians(ua_lx * 0.16), 0.0, math.radians(-4.0 - 3.0 * math.sin((t_half - 0.18) * 2.0 * math.pi))),
-            "XYZ",
-        )
-        pb["Pauldron.R"].location = Vector((0.0, p_bounce_r, 0.0))
-        pb["Pauldron.R"].rotation_euler = Euler(
-            (math.radians(ua_rx * 0.16), 0.0, math.radians(4.0 + 3.0 * math.sin((t_half - 0.18) * 2.0 * math.pi))),
-            "XYZ",
-        )
-
-        # --- Spinning Twin Propellers (2 full revolutions = 720° per 24-frame loop!) ---
-        # Using linear monotonic angle from frame 1..25 so interpolation never reverses
-        u_lin = (frame - 1) / float(cycle_frames)
-        spin_rad = u_lin * 4.0 * math.pi  # 2 full spins per second
-        pb["Propeller.L"].rotation_euler = Euler((0.0, spin_rad, 0.0), "XYZ")
-        pb["Propeller.R"].rotation_euler = Euler((0.0, -spin_rad, 0.0), "XYZ")
-
-        # --- Vibrating Boiler Pressure Gauge Needle (spikes on each heavy footfall!) ---
-        if "GaugeNeedle" in pb:
-            jitter = (
-                22.0 * math.sin(t_half * 2.0 * math.pi + 0.4)
-                + 9.0 * math.sin(t * 12.0 * math.pi)
-            )
-            pb["GaugeNeedle"].rotation_euler = Euler((0.0, math.radians(jitter), 0.0), "XYZ")
-
-        # --- Calibrate Pelvis Vertical Offset (local +Y = world +Z) against ground Z=0 ---
+        # Strictly lock horizontal offset (X=0, Z_local=0) -> ZERO horizontal center drift!
+        pb["Pelvis"].location = Vector((0.0, 0.0, 0.0))
         depsgraph = bpy.context.evaluated_depsgraph_get()
         depsgraph.update()
         min_z = min(_lowest_world_z(foot_l, depsgraph), _lowest_world_z(foot_r, depsgraph))
-        target_clearance = _eval_periodic_curve(t_half, clearance_keys)
         pelvis_dz = target_clearance - min_z
-        pb["Pelvis"].location = Vector((pelvis_sway_x, pelvis_dz, 0.0))
+        pb["Pelvis"].location = Vector((0.0, pelvis_dz, 0.0))
 
-        # Keyframe every animated pose bone at this frame
         for bname in pb.keys():
             if bname == "Root":
                 continue
-            pbone = pb[bname]
-            pbone.keyframe_insert(data_path="rotation_euler", frame=frame)
+            b = pb[bname]
+            b.keyframe_insert(data_path="rotation_euler", frame=frame)
             if bname in ("Pelvis", "Pauldron.L", "Pauldron.R"):
-                pbone.keyframe_insert(data_path="location", frame=frame)
+                b.keyframe_insert(data_path="location", frame=frame)
 
-    # Set linear interpolation on propellers & smooth auto-clamped on body
     for fc in _get_fcurves(arm_obj):
         is_prop = "Propeller" in fc.data_path
         for kp in fc.keyframe_points:
@@ -459,7 +682,37 @@ def create_run_animation(arm_obj, bone_parts, meta, mats, cycle_frames=24, fps=2
                 kp.handle_left_type = "AUTO_CLAMPED"
                 kp.handle_right_type = "AUTO_CLAMPED"
 
-    # --- Animate Billowing Steam Puffs (seamless staggered loop!) ---
+    trk = arm_obj.animation_data.nla_tracks.new()
+    trk.name = name
+    strip = trk.strips.new(name, 1, act)
+    strip.action_frame_start = 1
+    strip.action_frame_end = num_frames + 1
+    if hasattr(strip, "action_slot") and arm_obj.animation_data.action_slot is not None:
+        strip.action_slot = arm_obj.animation_data.action_slot
+    trk.mute = True
+    return act
+
+
+def create_all_mech_animations(arm_obj, bone_parts, meta, mats, fps=24):
+    """Build all 5 strictly in-place Steampunk Mech Actions (Idle, Walk, Run, Jump, Attack)."""
+    scene = bpy.context.scene
+    scene.render.fps = fps
+
+    specs = [
+        ("Idle", 48, _pose_idle),
+        ("Walk", 32, _pose_walk),
+        ("Run", 24, _pose_run),
+        ("Jump", 40, _pose_jump),
+        ("Attack", 44, _pose_attack),
+    ]
+
+    actions = {}
+    for name, frames, fn in specs:
+        actions[name] = _bake_mech_action(arm_obj, bone_parts, name, frames, fn)
+        print(f"[ANIM] Mech built '{name}' ({frames} frames / {frames / fps:.2f}s)")
+
+    # Keep animated billowing steam puffs in .blend (24-frame cyclic stream)
+    cycle_frames = 24
     steam_objs = meta["steam_objs"]
     for side, key in ((1, "L"), (-1, "R")):
         puffs = steam_objs[key]
@@ -469,12 +722,10 @@ def create_run_animation(arm_obj, bone_parts, meta, mats, cycle_frames=24, fps=2
             offset = idx / float(n_p)
             for frame in range(1, cycle_frames + 2):
                 u = (((frame - 1) / float(cycle_frames)) + offset) % 1.0
-                # Rise up (+Z), stream backward (+Y as mech charges toward -Y!), gentle outward swirl
                 dx = side * (0.04 + 0.14 * u + 0.04 * math.sin(u * 4.0 * math.pi + idx))
                 dy = 0.04 + 0.88 * (u ** 1.15)
                 dz = 0.02 + 0.82 * (u ** 0.85)
                 puff.location = base_pos + Vector((dx, dy, dz))
-                # Grow swiftly out of chimney, peak mid-plume, shrink cleanly to 0 before wrapping!
                 if u < 0.12:
                     sc = 0.35 + 0.65 * (u / 0.12)
                 elif u < 0.72:
@@ -491,7 +742,6 @@ def create_run_animation(arm_obj, bone_parts, meta, mats, cycle_frames=24, fps=2
                 for kp in fc.keyframe_points:
                     kp.interpolation = "LINEAR"
 
-    # Helmet tiny whistle steam wisps (delicate diagonal stream up-left & back)
     w_puffs = steam_objs["whistle"]
     w_base = Vector((0.28, -0.22, 2.55))
     for idx, puff in enumerate(w_puffs):
@@ -507,21 +757,11 @@ def create_run_animation(arm_obj, bone_parts, meta, mats, cycle_frames=24, fps=2
             for kp in fc.keyframe_points:
                 kp.interpolation = "LINEAR"
 
-    # --- Animate Scrolling Cobblestone Floor Texture (matches mech stride speed!) ---
-    floor_mat = mats.get("floor")
-    if floor_mat and floor_mat.node_tree:
-        mapping = floor_mat.node_tree.nodes.get("FloorMapping")
-        if mapping:
-            # One full stride (2 steps) covers ~2.4 m toward -Y, so scroll texture +Y by -2.4
-            loc_in = mapping.inputs["Location"]
-            loc_in.default_value = (0.0, 0.0, 0.0)
-            loc_in.keyframe_insert(data_path="default_value", frame=1)
-            loc_in.default_value = (0.0, -2.4, 0.0)
-            loc_in.keyframe_insert(data_path="default_value", frame=cycle_frames + 1)
-            for fc in _get_fcurves(floor_mat.node_tree):
-                for kp in fc.keyframe_points:
-                    kp.interpolation = "LINEAR"
-
-    # Set current frame to frame 1 (dynamic stride!) or 1 for hero pose
+    # Set Idle as default active action in .blend
+    arm_obj.animation_data.action = actions["Idle"]
+    if hasattr(actions["Idle"], "slots") and len(actions["Idle"].slots) > 0:
+        arm_obj.animation_data.action_slot = actions["Idle"].slots[0]
+    scene.frame_start = 1
+    scene.frame_end = 48
     scene.frame_set(1)
-    return action
+    return actions

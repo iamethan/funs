@@ -86,6 +86,10 @@ def render_stills(samples=40):
 
     # 3. 8-Frame Run-Cycle Contact Sheet (Side-3/4 action angle!)
     set_rest_pose_temporarily(arm_obj, False)
+    if "Run" in bpy.data.actions:
+        arm_obj.animation_data.action = bpy.data.actions["Run"]
+        if hasattr(bpy.data.actions["Run"], "slots") and len(bpy.data.actions["Run"].slots) > 0:
+            arm_obj.animation_data.action_slot = bpy.data.actions["Run"].slots[0]
     scene.render.resolution_x = 448
     scene.render.resolution_y = 448
     scene.cycles.samples = max(24, samples // 2)
@@ -106,7 +110,44 @@ def render_stills(samples=40):
         if os.path.exists(p):
             os.remove(p)
 
-    # Also render one crisp hero-action still at peak mid-stride (frame 7)
+    # 4. 5-Action Contact Sheet for Steampunk Mech (Idle, Walk, Run, Jump, Attack — 3 key poses each!)
+    set_rest_pose_temporarily(arm_obj, False)
+    scene.render.resolution_x = 384
+    scene.render.resolution_y = 384
+    scene.cycles.samples = max(20, samples // 2)
+    aim_camera(cam, (-3.65, -4.35, 2.25), (0.0, 0.0, 1.65), lens=44.0)
+    mech_actions = [
+        ("Idle", [1, 13, 25]),
+        ("Walk", [1, 11, 22]),
+        ("Run", [1, 7, 15]),
+        ("Jump", [9, 21, 33]),      # Crouch, Airborne Leap, Landing Squash!
+        ("Attack", [12, 25, 30]),   # Right Brass Haymaker, Overhead Windup, Double Ground Slam!
+    ]
+    ma_paths = []
+    for aname, frames in mech_actions:
+        if aname not in bpy.data.actions:
+            continue
+        act = bpy.data.actions[aname]
+        arm_obj.animation_data.action = act
+        if hasattr(act, "slots") and len(act.slots) > 0:
+            arm_obj.animation_data.action_slot = act.slots[0]
+        for f in frames:
+            scene.frame_set(f)
+            mp = os.path.join(RENDERS_DIR, f"_mech_{aname}_f{f:02d}.png")
+            scene.render.filepath = mp
+            bpy.ops.render.render(write_still=True)
+            ma_paths.append(mp)
+    if len(ma_paths) == 15:
+        _stitch_grid(ma_paths, cols=3, rows=5, out_path=os.path.join(RENDERS_DIR, "mech_actions_sheet.png"))
+    for p in ma_paths:
+        if os.path.exists(p):
+            os.remove(p)
+
+    # Also render one crisp hero-action still at peak mid-stride (Run frame 7)
+    if "Run" in bpy.data.actions:
+        arm_obj.animation_data.action = bpy.data.actions["Run"]
+        if hasattr(bpy.data.actions["Run"], "slots") and len(bpy.data.actions["Run"].slots) > 0:
+            arm_obj.animation_data.action_slot = bpy.data.actions["Run"].slots[0]
     scene.frame_set(7)
     scene.render.resolution_x = 768
     scene.render.resolution_y = 1024
@@ -162,6 +203,10 @@ def render_run_video(samples=32):
 
     arm_obj = bpy.data.objects["SteampunkMech_Rig"]
     set_rest_pose_temporarily(arm_obj, False)
+    if "Run" in bpy.data.actions:
+        arm_obj.animation_data.action = bpy.data.actions["Run"]
+        if hasattr(bpy.data.actions["Run"], "slots") and len(bpy.data.actions["Run"].slots) > 0:
+            arm_obj.animation_data.action_slot = bpy.data.actions["Run"].slots[0]
 
     cam = scene.camera
     # Dynamic 3/4 side-front angle that showcases the chest gear, gauge, spinning fans,

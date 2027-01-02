@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blender 3D 模型与动作展厅</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-theme="workshop">
+  <div id="studio">
+    <!-- Full-bleed WebGL2 3D Viewport -->
+    <canvas id="viewport"></canvas>
+
+    <!-- Top Floating Toolbar -->
+    <header class="top-bar glass">
+      <div class="brand">
+        <span class="brand-gear" aria-hidden="true">⚙</span>
+        <div>
+          <h1>Blender 3D 模型展厅</h1>
+          <span class="brand-sub">交互式查看当前目录模型 · 骨骼与动作播放</span>
+        </div>
+      </div>
+
+      <div class="toolbar-group" aria-label="视角预设">
+        <button type="button" class="tool-btn active" data-cam="hero">3/4 视角</button>
+        <button type="button" class="tool-btn" data-cam="action">侧奔视角</button>
+        <button type="button" class="tool-btn" data-cam="front">正面</button>
+        <button type="button" class="tool-btn" data-cam="right">右侧</button>
+        <button type="button" class="tool-btn" data-cam="left">左侧</button>
+        <button type="button" class="tool-btn" data-cam="back">背面</button>
+      </div>
+
+      <div class="toolbar-group" aria-label="显示与灯光">
+        <button type="button" class="tool-btn active" data-theme-btn="workshop">暖金工坊</button>
+        <button type="button" class="tool-btn" data-theme-btn="dramatic">戏剧暗光</button>
+        <button type="button" class="tool-btn" data-theme-btn="bright">明亮展棚</button>
+        <span class="sep"></span>
+        <button type="button" id="btnAutoRotate" class="tool-btn" title="自动旋转展台">⟳ 旋转</button>
+        <button type="button" id="btnSkeleton" class="tool-btn" title="显示骨骼层次">🦴 骨骼</button>
+        <button type="button" id="btnWireframe" class="tool-btn" title="线框模式">▦ 线框</button>
+        <button type="button" id="btnSteam" class="tool-btn active" title="烟囱蒸汽粒子">☁ 蒸汽</button>
+        <button type="button" id="btnFloor" class="tool-btn active" title="显示/隐藏石砖地面">⬛ 地面</button>
+        <button type="button" id="btnGallery" class="tool-btn accent" title="查看 Cycles 离线渲染图与 GIF">🖼 渲染图集</button>
+      </div>
+    </header>
+
+    <!-- Left Sidebar: Directory Model Catalog -->
+    <aside id="leftPanel" class="side-panel left-panel glass">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span>目录模型</span>
+          <span id="modelCount" class="count-badge">0</span>
+        </div>
+        <button type="button" id="toggleLeft" class="icon-btn" title="收起/展开模型列表">‹</button>
+      </div>
+
+      <div class="panel-content">
+        <div id="modelList" class="model-list"></div>
+
+        <div class="import-box">
+          <button type="button" id="btnImportModel" class="import-btn">+ 导入 / 拖拽 .glb 模型</button>
+          <input id="fileInput" type="file" accept=".glb,.gltf" multiple hidden />
+          <p class="import-hint">
+            新增模型后可运行 <code>python3 scan_models.py</code> 自动收录，或直接拖入窗口即时预览。
+          </p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Sidebar: Active Model Inspector & Parts Tree -->
+    <aside id="rightPanel" class="side-panel right-panel glass">
+      <div class="panel-header">
+        <button type="button" id="toggleRight" class="icon-btn" title="收起/展开属性检查器">›</button>
+        <div class="panel-title">
+          <span>模型详情与部件</span>
+        </div>
+      </div>
+
+      <div class="panel-content">
+        <div class="inspector-head">
+          <h2 id="inspectorTitle">—</h2>
+          <p id="inspectorDesc">—</p>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-cell"><span>顶点数</span><b id="statVerts">—</b></div>
+          <div class="stat-cell"><span>三角面</span><b id="statTris">—</b></div>
+          <div class="stat-cell"><span>部件数</span><b id="statMeshes">—</b></div>
+          <div class="stat-cell"><span>骨骼数</span><b id="statBones">—</b></div>
+          <div class="stat-cell"><span>材质数</span><b id="statMats">—</b></div>
+          <div class="stat-cell"><span>尺寸</span><b id="statDims">—</b></div>
+        </div>
+
+        <div class="parts-header">
+          <span>网格部件显隐</span>
+          <button type="button" id="btnShowAllParts" class="link-btn">全部显示</button>
+        </div>
+        <div id="partsList" class="parts-list"></div>
+      </div>
+    </aside>
+
+    <!-- Bottom Floating Animation Playback Dock -->
+    <section class="anim-dock glass" aria-label="动作播放控制">
+      <div class="anim-clips-row">
+        <span class="dock-label">动作片段</span>
+        <div id="clipList" class="clip-list"></div>
+        <span class="controls-tip">左键旋转 · 右键/Shift平移 · 滚轮缩放 · Space 播放/暂停 · ←/→ 逐帧 · R 重置视角</span>
+      </div>
+
+      <div class="anim-transport-row">
+        <div class="transport-btns">
+          <button type="button" id="btnPrevFrame" class="circle-btn" title="上一帧 (←)">⏮</button>
+          <button type="button" id="btnPlayPause" class="circle-btn primary playing" title="暂停 (Space)">⏸</button>
+          <button type="button" id="btnNextFrame" class="circle-btn" title="下一帧 (→)">⏭</button>
+        </div>
+
+        <div class="timeline-wrap">
+          <input id="timelineSlider" type="range" min="0" max="1000" value="0" step="1" />
+          <span id="timeReadout" class="time-readout">0.00s / 1.00s · F01/24</span>
+        </div>
+
+        <div class="speed-group" aria-label="播放倍速">
+          <button type="button" class="speed-btn" data-speed="0.25">0.25×</button>
+          <button type="button" class="speed-btn" data-speed="0.5">0.5×</button>
+          <button type="button" class="speed-btn active" data-speed="1">1×</button>
+          <button type="button" class="speed-btn" data-speed="1.5">1.5×</button>
+          <button type="button" class="speed-btn" data-speed="2">2×</button>
+        </div>
+
+        <button type="button" id="btnLoopMode" class="tool-btn" title="切换循环模式">🔁 循环</button>
+      </div>
+    </section>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="overlay">
+      <div class="spinner"></div>
+      <div id="loadingText">正在加载 3D 模型…</div>
+    </div>
+
+    <!-- Drag & Drop Overlay -->
+    <div id="dropOverlay" class="overlay drop-overlay hidden">
+      <div class="drop-card">
+        <div class="drop-icon">📦</div>
+        <div>松开鼠标以导入 <code>.glb / .gltf</code> 模型</div>
+      </div>
+    </div>
+
+    <!-- Offline Cycles Renders Gallery Modal -->
+    <div id="galleryModal" class="modal-backdrop hidden">
+      <div class="modal-dialog glass">
+        <div class="modal-header">
+          <h2>Cycles 离线渲染图集与跑动 GIF</h2>
+          <button type="button" id="closeGallery" class="icon-btn" title="关闭 (Esc)">✕</button>
+        </div>
+        <div id="galleryGrid" class="gallery-grid"></div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast"></div>
+  </div>
+
+  <!-- Auto-scanned catalog + file:// fallback data + bundled Three.js viewer -->
+  <script src="models_manifest.js"></script>
+  <script src="models_inline.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -17,7 +17,7 @@ if SCRIPT_DIR not in sys.path:
 
 from materials import create_mech_materials
 from mech_parts import build_all_mech_parts
-from rig_animate import create_armature_and_parent, create_run_animation
+from rig_animate import create_armature_and_parent, create_all_mech_animations
 
 
 def clear_scene():
@@ -120,23 +120,66 @@ def setup_world_and_lighting(studio_col, floor_mat):
     scene.camera = cam_obj
 
 
-def export_clean_glb(mech_col, out_path):
-    """Export ONLY the Mech collection (meshes + rig + RunCycle animation) as a clean GLB."""
-    bpy.ops.object.select_all(action="DESELECT")
-    for obj in mech_col.objects:
-        obj.select_set(True)
+def export_clean_glb(mech_col, arm_obj, mats, out_path):
+    """Export ONLY the Mech collection (meshes + rig + all 5 NLA animations) as a clean GLB.
 
-    bpy.ops.export_scene.gltf(
-        filepath=out_path,
-        export_format="GLB",
-        use_selection=True,
-        export_animations=True,
-        export_frame_range=True,
-        export_force_sampling=True,
-        export_materials="EXPORT",
-        export_apply=False,
-    )
-    bpy.ops.object.select_all(action="DESELECT")
+    Temporarily swaps procedural Cycles metal node links for direct PBR Base Color / Roughness
+    values so glTF 2.0 preserves rich brass, bronze, and dark cast-iron colors cleanly, then
+    restores the procedural Cycles node graph immediately after export.
+    """
+    pbr_overrides = {
+        "brass": ((0.58, 0.30, 0.11, 1.0), 0.28),
+        "brass_dark": ((0.35, 0.17, 0.065, 1.0), 0.38),
+        "iron": ((0.105, 0.118, 0.125, 1.0), 0.48),
+        "iron_dark": ((0.038, 0.042, 0.046, 1.0), 0.58),
+    }
+    saved_links = []
+    for key, (col, rough) in pbr_overrides.items():
+        mat = mats.get(key)
+        if not mat or not mat.node_tree:
+            continue
+        nt = mat.node_tree
+        bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if not bsdf:
+            continue
+        for inp_name, val in (("Base Color", col), ("Roughness", rough)):
+            inp = bsdf.inputs.get(inp_name)
+            if not inp:
+                continue
+            for lk in list(inp.links):
+                saved_links.append((nt, lk.from_socket, inp))
+                nt.links.remove(lk)
+            inp.default_value = val
+
+    prev_action = arm_obj.animation_data.action
+    prev_mutes = [t.mute for t in arm_obj.animation_data.nla_tracks]
+    try:
+        arm_obj.animation_data.action = None
+        for t in arm_obj.animation_data.nla_tracks:
+            t.mute = False
+
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in mech_col.objects:
+            obj.select_set(True)
+
+        bpy.ops.export_scene.gltf(
+            filepath=out_path,
+            export_format="GLB",
+            use_selection=True,
+            export_animations=True,
+            export_animation_mode="NLA_TRACKS",
+            export_anim_slide_to_zero=True,
+            export_force_sampling=True,
+            export_materials="EXPORT",
+            export_apply=False,
+        )
+        bpy.ops.object.select_all(action="DESELECT")
+    finally:
+        for t, m in zip(arm_obj.animation_data.nla_tracks, prev_mutes):
+            t.mute = m
+        arm_obj.animation_data.action = prev_action
+        for nt, from_sock, to_sock in saved_links:
+            nt.links.new(from_sock, to_sock)
 
 
 def main():
@@ -154,7 +197,7 @@ def main():
     mats = create_mech_materials()
     bone_parts, meta = build_all_mech_parts(mats, mech_col, fx_col)
     arm_obj = create_armature_and_parent(bone_parts, meta, mech_col)
-    create_run_animation(arm_obj, bone_parts, meta, mats, cycle_frames=24, fps=24)
+    create_all_mech_animations(arm_obj, bone_parts, meta, mats, fps=24)
     setup_world_and_lighting(studio_col, mats["floor"])
 
     # Verify mesh stats
@@ -168,10 +211,19 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
     print(f"[BUILD] Saved {blend_path}")
 
-    # Export game-ready GLB
+    # Export game-ready multi-action GLB (Idle, Walk, Run, Jump, Attack)
     glb_path = os.path.join(SCRIPT_DIR, "steampunk_mech.glb")
-    export_clean_glb(mech_col, glb_path)
+    export_clean_glb(mech_col, arm_obj, mats, glb_path)
     print(f"[BUILD] Exported {glb_path}")
+
+    # Refresh index.html model catalog automatically if scan_models.py exists
+    scanner = os.path.join(SCRIPT_DIR, "scan_models.py")
+    if os.path.exists(scanner):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("scan_models", scanner)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.scan_and_write(SCRIPT_DIR)
 
 
 if __name__ == "__main__":
