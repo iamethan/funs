@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>红警：边疆开拓 — Red Alert: Frontier</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Left Main Battlefield Area -->
+    <div id="battle-pane">
+      <header id="top-bar">
+        <div class="top-group">
+          <div id="hud-wave" class="hud-pill wave-pill">下波来袭 02:50</div>
+          <div id="hud-forts" class="hud-pill danger-pill" title="摧毁全部 4 座外围敌军主要塞即可通关">☠ 要塞 4/4</div>
+          <div id="hud-outposts" class="hud-pill" title="拔除前哨可削弱波次并停止骚扰巡逻">⚔ 前哨 4/4</div>
+          <div id="hud-oils" class="hud-pill gold-pill" title="部队靠近占领油井获得持续资金">⛽ 油井 0/6</div>
+          <div id="hud-relics" class="hud-pill cyan-pill" title="占领科技遗迹解锁跨阵营王牌科技与超武">★ 遗迹 0/4</div>
+        </div>
+        <div class="top-group">
+          <button id="btn-pause" class="top-btn" title="战术暂停 (Space)">⏸ 暂停</button>
+          <button id="btn-speed" class="top-btn" title="切换 1x/2x 倍速 (Tab)">⏩ 1x</button>
+          <button id="btn-saves" class="top-btn" title="存档/读档 (F5/F9)">💾 存档</button>
+          <button id="btn-bgm" class="top-btn active">🎵 BGM</button>
+          <button id="btn-mute" class="top-btn active">🔊 音效</button>
+          <button id="btn-menu" class="top-btn">⚙ 菜单</button>
+        </div>
+      </header>
+
+      <div id="viewport">
+        <canvas id="game-canvas"></canvas>
+        <div id="pause-banner" class="hidden">
+          ⏸ 战术暂停中 — 可自由缩放移屏、规划建造、拖拽围墙与下达部队指令 · 按 <b>Space</b> 继续
+        </div>
+        <div id="hud-toast"></div>
+        <div id="controls-hint">
+          WASD/方向键/中键 移屏 · 滚轮 缩放 · 左键 框选 · 右键 移动/攻击 · Shift+右键/Q 攻击移动 · G 警戒 · E/双击 展开基地车 · Space 战术暂停 · F5 快存
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Classic Red Alert Metallic Command Sidebar -->
+    <aside id="sidebar">
+      <div class="sb-header">
+        <div class="sb-brand">RED ALERT · FRONTIER</div>
+        <div id="sb-credits">$ 4,000</div>
+      </div>
+
+      <div class="sb-minimap-wrap">
+        <canvas id="minimap-canvas" width="216" height="216"></canvas>
+      </div>
+
+      <div class="sb-tools">
+        <button id="sb-repair" class="tool-btn" title="维修受损建筑 (R)">🔧 维修</button>
+        <button id="sb-sell" class="tool-btn" title="变卖建筑回收 50% 资金 (X)">💰 变卖</button>
+        <button id="sb-home" class="tool-btn" title="镜头回到主建造厂 (H)">🏠 基地</button>
+        <button id="sb-atkmove" class="tool-btn" title="攻击移动 (Q)">🎯 攻移</button>
+      </div>
+
+      <div id="sb-superweapons" class="sb-superweapons hidden"></div>
+
+      <div class="sb-build-area">
+        <div class="sb-power-col" title="绿色条为总发电量，白线为耗电量；发电低于耗电时触发低电减速">
+          <div class="power-track">
+            <div id="sb-power-fill"></div>
+            <div id="sb-power-marker"></div>
+          </div>
+          <div id="sb-power-label">25/0</div>
+        </div>
+
+        <div class="sb-columns">
+          <div class="sb-col-wrap">
+            <div class="sb-col-title">建筑 · 防线</div>
+            <div id="sb-col-bldg" class="cameo-col"></div>
+          </div>
+          <div class="sb-col-wrap">
+            <div class="sb-col-title">步兵 · 载具</div>
+            <div id="sb-col-unit" class="cameo-col"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sb-tooltip">
+        <div id="sb-tip-title">指挥官提示</div>
+        <div id="sb-tip-body">左键建造/排兵（Shift+点击连排5个），右键取消全额退款。占领野外油井与科技遗迹！</div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="modal-backdrop">
+    <div class="modal-card loading-card">
+      <div class="modal-title">RED ALERT: FRONTIER</div>
+      <div id="loading-text">正在加载原版素材...</div>
+      <div class="loading-bar"><div id="loading-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- Title / New Frontier Setup Modal -->
+  <div id="menu-modal" class="modal-backdrop hidden">
+    <div class="modal-card menu-card">
+      <div class="menu-eyebrow">COMMAND &amp; CONQUER · ORIGINAL RA1 ASSETS</div>
+      <h1 class="modal-title">红警：边疆开拓</h1>
+      <p class="modal-desc">
+        在 96×96 随机大世界迷雾中发展基地、拖拽围墙与磁暴防线抵御周期性攻城波次，向外开拓占领野外油井与科技遗迹，融合盟苏王牌黑科技并端掉 4 座外围敌军要塞！
+      </p>
+
+      <div class="menu-continue-row">
+        <button id="btn-continue-auto" class="ra-btn lg accent hidden">▶ 继续上次自动存档</button>
+        <button id="btn-menu-load" class="ra-btn lg">💾 读档 / 导入</button>
+      </div>
+
+      <div class="cfg-section">
+        <label>起步阵营（后期占领科技遗迹可融合解锁对方王牌科技）</label>
+        <div id="cfg-faction" class="chip-group">
+          <button class="chip selected" data-val="allies">🔵 盟军起步 · 机动/碉堡/炮塔/谭雅</button>
+          <button class="chip" data-val="soviet">🔴 苏军起步 · 重坦/火焰塔/磁暴/猛犸</button>
+        </div>
+      </div>
+
+      <div class="cfg-section">
+        <label>边疆世界地形预设</label>
+        <div id="cfg-preset" class="chip-group">
+          <button class="chip selected" data-val="oasis_basin">⛰ 绿洲盆地 · 四向天然峡谷隘口</button>
+          <button class="chip" data-val="twin_rivers">🌊 双河隘口 · 河网浅滩桥头争夺</button>
+        </div>
+      </div>
+
+      <div class="cfg-section two-col">
+        <div>
+          <label>战局难度</label>
+          <div id="cfg-diff" class="chip-group">
+            <button class="chip" data-val="casual">休闲开拓</button>
+            <button class="chip selected" data-val="normal">标准边疆</button>
+            <button class="chip" data-val="hardcore">硬核铁幕</button>
+          </div>
+        </div>
+        <div>
+          <label>世界随机种子</label>
+          <div class="seed-row">
+            <input id="cfg-seed" type="text" value="202701" maxlength="16" />
+            <button id="btn-rand-seed" class="ra-btn sm">🎲 随机</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="menu-footer">
+        <button id="btn-start-new" class="ra-btn xl primary">⚔ 进入边疆战场（开启新档）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tech Relic Decryption Modal -->
+  <div id="relic-modal" class="modal-backdrop hidden">
+    <div class="modal-card relic-card-wrap">
+      <div class="menu-eyebrow cyan">★ WILD TECH RELIC CAPTURED</div>
+      <h2 class="modal-title">科技遗迹已解密 — 选择一项蓝图解锁</h2>
+      <p class="modal-desc">游戏已自动战术暂停，挑选一项黑科技或终极超武立刻投入战场：</p>
+      <div id="relic-cards" class="relic-grid"></div>
+    </div>
+  </div>
+
+  <!-- Save / Load Modal -->
+  <div id="save-modal" class="modal-backdrop hidden">
+    <div class="modal-card save-card">
+      <h2 class="modal-title">存档管理</h2>
+      <p class="modal-desc">自动存档每 3 分钟静默更新；支持 3 个手动槽位及 JSON 文件本地导出备份。</p>
+      <div id="save-slots-box" class="save-slots"></div>
+      <div class="save-footer">
+        <button id="btn-export-json" class="ra-btn">⬇ 导出当前存档 (.json)</button>
+        <label class="ra-btn file-label">
+          ⬆ 导入存档 (.json)
+          <input id="input-import-json" type="file" accept=".json" hidden />
+        </label>
+        <button id="btn-close-save" class="ra-btn primary">返回战场</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Victory / Defeat Modal -->
+  <div id="result-modal" class="modal-backdrop hidden">
+    <div class="modal-card result-card">
+      <h2 id="result-title" class="modal-title">战役胜利</h2>
+      <p id="result-sub" class="modal-desc"></p>
+      <div id="result-stats" class="result-stats"></div>
+      <div class="menu-footer">
+        <button id="btn-endless" class="ra-btn lg accent">♾ 继续无尽边疆模式</button>
+        <button id="btn-restart" class="ra-btn lg primary">开启新边疆</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/extracted/assets_bundle.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

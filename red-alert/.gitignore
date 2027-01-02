@@ -1,0 +1,5 @@
+# Red Alert original downloaded & extracted assets (local personal play only)
+raw_assets/
+assets/extracted/
+.DS_Store
+*.log
